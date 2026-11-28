@@ -7,6 +7,8 @@ import { useAuth } from '../auth/useAuth'
 import { MENUS, puedeVer } from '../lib/menus'
 import type { MenuDef } from '../lib/menus'
 import { useDownloadsCount } from '../lib/useDownloadsCount'
+import { ReproductorProvider } from '../lib/reproductor'
+import { PlayerBar } from './PlayerBar'
 
 interface LayoutContext {
   /** Las fuentes que puede usar, para el submenu. */
@@ -98,9 +100,14 @@ export function Layout() {
           )}
         </div>
       </header>
-      <main className={ancha ? 'content content--wide' : 'content'}>
-        <Outlet context={{ fuentes, cargado, descargando } satisfies LayoutContext} />
-      </main>
+      {/* El reproductor vive aqui y no en cada pagina: asi la musica sigue al
+          cambiar de pestaña */}
+      <ReproductorProvider>
+        <main className={ancha ? 'content content--wide' : 'content'}>
+          <Outlet context={{ fuentes, cargado, descargando } satisfies LayoutContext} />
+        </main>
+        <PlayerBar />
+      </ReproductorProvider>
     </div>
   )
 }

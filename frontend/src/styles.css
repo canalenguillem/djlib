@@ -3530,3 +3530,140 @@ input[type='file'] {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* Reproductor de toda la aplicacion, fijo abajo */
+.app:has(.playerbar) .content {
+  padding-bottom: 6.5rem;
+}
+
+.playerbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.55rem 1rem;
+  background: var(--bg-elev);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.playerbar__cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: none;
+}
+
+.playerbar__cover--empty {
+  background: #0b0e13;
+  border: 1px solid var(--border);
+}
+
+.playerbar__info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 0 1 18rem;
+  line-height: 1.3;
+}
+
+.playerbar__info strong,
+.playerbar__info span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playerbar__info span {
+  font-size: 0.82rem;
+}
+
+.playerbar__controles {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.playerbar__btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  flex: none;
+}
+
+.playerbar__btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.playerbar__btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.playerbar__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.playerbar__btn--play {
+  width: 2.6rem;
+  height: 2.6rem;
+  background: var(--accent);
+}
+
+.playerbar__btn--play:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.playerbar__tiempo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.playerbar__tiempo input {
+  flex: 1;
+  min-width: 4rem;
+  accent-color: var(--accent);
+}
+
+.playerbar__error {
+  color: #ffb4ae;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 700px) {
+  .playerbar {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.6rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .playerbar__info {
+    flex: 1 1 0;
+  }
+
+  .playerbar__tiempo {
+    order: 5;
+    flex-basis: 100%;
+  }
+
+  .app:has(.playerbar) .content {
+    padding-bottom: 9rem;
+  }
+}

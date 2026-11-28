@@ -14,6 +14,7 @@ import { COLOR_FX } from '../lib/colorFx'
 import type { ColorFxId } from '../lib/colorFx'
 import { ContadorEscucha } from '../lib/escuchas'
 import { MESA, rangoQueCabe } from '../lib/equipos'
+import { useReproductor } from '../lib/reproductor'
 import type { Equipo } from '../lib/equipos'
 import { BANDS, analyzeBuffer } from '../lib/waveform'
 import { BEATS_PER_BAR, beatPosition, detectBeatGrid, modulo, setDownbeat } from '../lib/beatgrid'
@@ -100,6 +101,12 @@ export function MixerPage() {
   // Plato con SYNC encendido: sigue el tempo del otro y, al darle a PLAY,
   // entra a la par de sus golpes. Solo uno a la vez, el otro manda
   const [sync, setSync] = useState<0 | 1 | null>(null)
+  // El reproductor de la aplicacion se calla al lanzar un plato: no tiene
+  // sentido que suene a la vez que la mezcla
+  const reproductor = useReproductor()
+  function callarReproductor() {
+    if (reproductor.sonando) reproductor.alternar()
+  }
   const [estados, setEstados] = useState<[EstadoPlato, EstadoPlato]>(() => [
     platoInicial(equipo),
     platoInicial(equipo),
@@ -266,6 +273,7 @@ export function MixerPage() {
         const enFase = posicionEnFase(indice)
         if (enFase !== null) deck.seek(enFase)
       }
+      callarReproductor()
       deck.play()
     }
     actualizar(indice, { playing: deck.playing, position: deck.position })
@@ -326,6 +334,7 @@ export function MixerPage() {
     } else {
       // Parado en el cue: suena mientras se mantenga pulsado
       preescucha.current[indice] = true
+      callarReproductor()
       deck.play()
       actualizar(indice, { playing: true })
     }

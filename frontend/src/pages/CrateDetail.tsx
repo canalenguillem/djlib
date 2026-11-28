@@ -6,12 +6,12 @@ import * as cratesApi from '../api/crates'
 import * as tracksApi from '../api/tracks'
 import { Alert } from '../components/Alert'
 import { Loading } from '../components/Loading'
-import { Player } from '../components/Player'
 import { PlayIcon, PauseIcon } from '../components/icons'
 import { formatTotal } from '../lib/duration'
 import { formatDuration } from '../lib/format'
 import { guardarFichero } from '../lib/guardar'
 import type { Crate, Track } from '../types/api'
+import { useReproductor } from '../lib/reproductor'
 
 export function CrateDetailPage() {
   const { crateId } = useParams()
@@ -22,7 +22,7 @@ export function CrateDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [playing, setPlaying] = useState<Track | null>(null)
+  const reproductor = useReproductor()
   const [dragged, setDragged] = useState<number | null>(null)
 
   const [editing, setEditing] = useState(false)
@@ -196,11 +196,9 @@ export function CrateDetailPage() {
                     type="button"
                     className="track__play"
                     aria-label={`Reproducir ${track.title}`}
-                    onClick={() =>
-                      setPlaying((actual) => (actual?.id === track.id ? null : track))
-                    }
+                    onClick={() => reproductor.alternarPista(track, crate.tracks, crate.name)}
                   >
-                    {playing?.id === track.id ? <PauseIcon /> : <PlayIcon />}
+                    {reproductor.suena(track.id) ? <PauseIcon /> : <PlayIcon />}
                   </button>
                   <div className="track__info">
                     <div className="track__title">{track.title}</div>
@@ -303,8 +301,6 @@ export function CrateDetailPage() {
             </ul>
           ))}
       </section>
-
-      <Player track={playing} onClose={() => setPlaying(null)} onError={setError} />
     </div>
   )
 }

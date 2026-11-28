@@ -6,11 +6,11 @@ import * as artistsApi from '../api/artists'
 import * as tracksApi from '../api/tracks'
 import { Alert } from '../components/Alert'
 import { Loading } from '../components/Loading'
-import { Player } from '../components/Player'
 import { PauseIcon, PlayIcon } from '../components/icons'
 import { formatDuration } from '../lib/format'
 import { SearchCandidates } from '../components/SearchCandidates'
 import type { Artist, EnrichmentStatus, SearchCandidate, Track } from '../types/api'
+import { useReproductor } from '../lib/reproductor'
 
 // Como se llama cada enlace de MusicBrainz de cara al usuario. Bandcamp
 // primero: es donde el dinero llega al artista y donde hay material que no
@@ -47,7 +47,7 @@ export function ArtistDetailPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [playing, setPlaying] = useState<Track | null>(null)
+  const reproductor = useReproductor()
   const [more, setMore] = useState<SearchCandidate[] | null>(null)
   const [searchingMore, setSearchingMore] = useState(false)
   const [addedIds, setAddedIds] = useState<string[]>([])
@@ -439,10 +439,14 @@ export function ArtistDetailPage() {
                     disabled={track.status !== 'ready'}
                     aria-label={`Reproducir ${track.title}`}
                     onClick={() =>
-                      setPlaying((actual) => (actual?.id === track.id ? null : track))
+                      reproductor.alternarPista(
+                        track,
+                        tracks.filter((t) => t.status === 'ready'),
+                        artist?.name ?? 'Artista',
+                      )
                     }
                   >
-                    {playing?.id === track.id ? <PauseIcon /> : <PlayIcon />}
+                    {reproductor.suena(track.id) ? <PauseIcon /> : <PlayIcon />}
                   </button>
                   {track.thumbnail_url && (
                     <img className="track__thumb" src={track.thumbnail_url} alt="" loading="lazy" />
@@ -464,8 +468,6 @@ export function ArtistDetailPage() {
           </ul>
         )}
       </section>
-
-      <Player track={playing} onClose={() => setPlaying(null)} onError={setError} />
     </div>
   )
 }

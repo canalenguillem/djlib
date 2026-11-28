@@ -4,11 +4,11 @@ import * as cratesApi from '../api/crates'
 import * as tracksApi from '../api/tracks'
 import { Alert } from '../components/Alert'
 import { Loading } from '../components/Loading'
-import { Player } from '../components/Player'
 import { PauseIcon, PlayIcon } from '../components/icons'
 import { formatDuration } from '../lib/format'
 import { guardarFichero, nombreCancion } from '../lib/guardar'
 import type { CrateSummary, Track, TrackFilters } from '../types/api'
+import { useReproductor } from '../lib/reproductor'
 
 const POR_PAGINA = 50
 // Lo mas que el servidor mete en un zip, y lo mas que da de una vez
@@ -29,7 +29,7 @@ export function DownloadsPage() {
   // Por id y en el orden en que se marcan, que es el orden dentro del zip
   const [elegidas, setElegidas] = useState<Map<number, Track>>(new Map())
   const [ocupado, setOcupado] = useState(false)
-  const [playing, setPlaying] = useState<Track | null>(null)
+  const reproductor = useReproductor()
   const [bajando, setBajando] = useState<number | null>(null)
 
   // Dentro de un crate, en el orden del set; buscando, por titulo
@@ -246,10 +246,10 @@ export function DownloadsPage() {
                     <button
                       type="button"
                       className="track__play"
-                      aria-label={playing?.id === t.id ? 'Parar' : 'Escuchar'}
-                      onClick={() => setPlaying((actual) => (actual?.id === t.id ? null : t))}
+                      aria-label={reproductor.suena(t.id) ? 'Pausar' : 'Escuchar'}
+                      onClick={() => reproductor.alternarPista(t, tracks, crate ? crate.name : 'Descargas')}
                     >
-                      {playing?.id === t.id ? <PauseIcon /> : <PlayIcon />}
+                      {reproductor.suena(t.id) ? <PauseIcon /> : <PlayIcon />}
                     </button>
                     <div className="track__info">
                       <div className="track__title">{t.title}</div>
@@ -298,8 +298,6 @@ export function DownloadsPage() {
           </>
         )}
       </section>
-
-      <Player track={playing} onClose={() => setPlaying(null)} onError={setError} />
     </div>
   )
 }

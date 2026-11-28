@@ -6,9 +6,9 @@ import * as tagsApi from '../api/tags'
 import * as tracksApi from '../api/tracks'
 import { Alert } from '../components/Alert'
 import { Loading } from '../components/Loading'
-import { Player } from '../components/Player'
 import { TrackRow } from '../components/TrackRow'
 import type { Tag, TagKind, Track, TrackSort } from '../types/api'
+import { useReproductor } from '../lib/reproductor'
 
 const KIND_LABEL: Record<TagKind, string> = {
   mood: 'Mood',
@@ -70,7 +70,7 @@ export function LibraryPage() {
   const [bpmMax, setBpmMax] = useState('')
   const [bpmAplicado, setBpmAplicado] = useState<[string, string]>(['', ''])
   const [sort, setSort] = useState<TrackSort>('recent')
-  const [playing, setPlaying] = useState<Track | null>(null)
+  const reproductor = useReproductor()
   const [crateName, setCrateName] = useState('')
   const [savingCrate, setSavingCrate] = useState(false)
   // Hay muchas etiquetas: van plegadas y se pueden buscar por nombre
@@ -406,15 +406,17 @@ export function LibraryPage() {
                   key={track.id}
                   track={track}
                   allTags={allTags}
-                  isPlaying={playing?.id === track.id}
-                  onPlay={(t) => setPlaying((current) => (current?.id === t.id ? null : t))}
+                  isPlaying={reproductor.suena(track.id)}
+                  onPlay={(t) =>
+                    reproductor.alternarPista(t, tracks.filter((x) => x.status === 'ready'), 'Biblioteca')
+                  }
                   onChanged={(updated) =>
                     setTracks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))
                   }
                   onDeleted={(id) => {
                     setTracks((prev) => prev.filter((t) => t.id !== id))
                     setTotal((n) => Math.max(0, n - 1))
-                    setPlaying((current) => (current?.id === id ? null : current))
+                    if (reproductor.pista?.id === id) reproductor.cerrar()
                   }}
                   onError={setError}
                 />
@@ -424,8 +426,6 @@ export function LibraryPage() {
           <Paginacion pagina={pagina} paginas={paginas} onCambiar={irAPagina} />
         </section>
       )}
-
-      <Player track={playing} onClose={() => setPlaying(null)} onError={setError} />
     </div>
   )
 }
