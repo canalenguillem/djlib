@@ -29,6 +29,9 @@ class ChartTrackOut(BaseModel):
     groups: list[str]
     score: float
     already_in_library: bool = False
+    # La cancion de la biblioteca que es esta (descargada): para ponerla a
+    # sonar, p. ej. desde Android Auto
+    library_track_id: int | None = None
 
 
 class ChartError(BaseModel):

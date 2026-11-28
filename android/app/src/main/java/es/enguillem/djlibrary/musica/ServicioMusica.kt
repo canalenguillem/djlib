@@ -276,6 +276,8 @@ class ServicioMusica : MediaLibraryService() {
     }
 
     private val busquedas = mutableMapOf<String, List<MediaItem>>()
+    // Recientes y los tops tal como se vieron en el coche: nombre y canciones
+    private val listas = mutableMapOf<String, Pair<String, List<Pista>>>()
 
     private fun hayRed(): Boolean {
         val red = getSystemService(android.net.ConnectivityManager::class.java)
@@ -316,7 +318,34 @@ class ServicioMusica : MediaLibraryService() {
     private suspend fun hijos(padre: String): List<MediaItem> {
         if (!app.sesion.conectada.value) return listOf(aviso("Abre DJ Library en el móvil e inicia sesión"))
         return when {
-            padre == RAIZ -> listOf(carpeta(COLA, "Sonando"), carpeta(PLAYLISTS, "Playlists"))
+            padre == RAIZ -> listOf(
+                carpeta(COLA, "Sonando"),
+                carpeta(PLAYLISTS, "Playlists"),
+                carpeta(RECIENTES, "Recientes"),
+                carpeta(LO_QUE_SUENA, "Lo que suena"),
+            )
+            padre == RECIENTES -> try {
+                val pistas = api.recientes()
+                listas["recientes"] = "Recientes" to pistas
+                pistas.map { item(it, "l:recientes:${it.id}") }.ifEmpty { listOf(aviso("Todavía no has descargado nada")) }
+            } catch (e: Exception) {
+                listOf(aviso("Sin conexión"))
+            }
+            padre == LO_QUE_SUENA -> SESIONES.map { carpeta("top:${it.id}", it.nombre, it.descripcion) }
+            padre.startsWith("top:") -> {
+                val sesion = SESIONES.first { it.id == padre.removePrefix("top:") }
+                try {
+                    // Solo se pueden poner las que ya tienes en la biblioteca
+                    val pistas = api.tops(sesion.fuentes)
+                        .mapNotNull { t -> t.enBiblioteca?.let { Pista(it, t.title, t.artist, portada = t.imagen) } }
+                        .distinctBy { it.id }
+                    listas["top-${sesion.id}"] = sesion.nombre to pistas
+                    pistas.map { item(it, "l:top-${sesion.id}:${it.id}") }
+                        .ifEmpty { listOf(aviso("No tienes ninguna todavía: descárgalas desde la web")) }
+                } catch (e: Exception) {
+                    listOf(aviso("Sin conexión"))
+                }
+            }
             padre == COLA -> (0 until player.mediaItemCount).map { i ->
                 val actual = player.getMediaItemAt(i)
                 actual.buildUpon().setMediaId("c:$i:${trackId(actual.mediaId)}").build()
@@ -455,6 +484,16 @@ class ServicioMusica : MediaLibraryService() {
                     val desde = items.indexOfFirst { trackId(it.mediaId) == trackId }.coerceAtLeast(0)
                     MediaSession.MediaItemsWithStartPosition(items, desde, inicio)
                 }
+                // Una de Recientes o de un top: suena esa lista desde ella
+                unico != null && unico.startsWith("l:") -> {
+                    val clave = unico.split(":")[1]
+                    val elegida = trackId(unico)
+                    val (nombre, pistas) = listas[clave] ?: ("Recientes" to api.recientes())
+                    origen = nombre
+                    val items = pistas.map { item(it, "l:$clave:${it.id}") }
+                    val desde = items.indexOfFirst { trackId(it.mediaId) == elegida }.coerceAtLeast(0)
+                    MediaSession.MediaItemsWithStartPosition(items, desde, inicio)
+                }
                 // Una de "Sonando": se salta a ella sin tocar la cola
                 unico != null && unico.startsWith("c:") -> {
                     val puesto = unico.split(":")[1].toInt()
@@ -512,6 +551,19 @@ class ServicioMusica : MediaLibraryService() {
         const val RAIZ = "raiz"
         const val COLA = "cola"
         const val PLAYLISTS = "playlists"
+        const val RECIENTES = "recientes"
+        const val LO_QUE_SUENA = "lo-que-suena"
+
+        /** Los tipos de sesion de "Lo que suena", los mismos que en la web
+         *  (frontend/src/pages/Charts.tsx): que tops cruza cada uno. */
+        data class Sesion(val id: String, val nombre: String, val descripcion: String, val fuentes: List<String>)
+
+        val SESIONES = listOf(
+            Sesion("comercial", "Comercial", "Los éxitos que canta todo el mundo", listOf("deezer:es", "deezer:world", "deezer:uk", "deezer:de")),
+            Sesion("perreo", "Reggaeton y latino", "Lo que se baila en las discotecas latinas", listOf("deezer:perreo", "deezer:fuego-latino", "deezer:reggaeton-hits", "deezer:es")),
+            Sesion("beach", "Beach club", "Afro, organic, melodic y deep house", listOf("beatport:89", "beatport:93", "beatport:90", "beatport:12")),
+            Sesion("club", "Club de noche", "Tech house y house para la noche", listOf("beatport:top", "beatport:11", "beatport:5", "deezer:es")),
+        )
         const val EXTRA_ORIGEN = "origen"
         const val ACCION_ALEATORIO = "es.enguillem.djlibrary.ALEATORIO"
 

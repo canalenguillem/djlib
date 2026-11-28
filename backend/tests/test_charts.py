@@ -88,6 +88,10 @@ def test_marca_lo_que_ya_esta(client: TestClient, admin_user, fake_downloader, t
     datos = client.get("/charts/combined", params={"source": "deezer:es"}, headers=h).json()
     en_biblioteca = {i["title"]: i["already_in_library"] for i in datos["items"]}
     assert en_biblioteca == {"Solo Radio": False, "Primera": True}
+    # Y cual es, para poder ponerla a sonar
+    ids = {i["title"]: i["library_track_id"] for i in datos["items"]}
+    assert ids["Solo Radio"] is None
+    assert isinstance(ids["Primera"], int)
 
 
 def test_una_lista_que_falla_no_tumba_las_demas(client: TestClient, admin_user, tops) -> None:

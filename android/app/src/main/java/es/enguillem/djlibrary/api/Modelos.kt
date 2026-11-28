@@ -28,6 +28,18 @@ data class Pista(
 @Serializable
 data class Pagina(val items: List<Pista> = emptyList())
 
+/** Un tema de los tops del dia ("Lo que suena" en la web). */
+@Serializable
+data class TemaTop(
+    val title: String,
+    val artist: String,
+    @SerialName("image_url") val imagen: String? = null,
+    @SerialName("library_track_id") val enBiblioteca: Int? = null,
+)
+
+@Serializable
+data class Tops(val items: List<TemaTop> = emptyList())
+
 @Serializable
 data class PlaylistResumen(
     val id: Int,

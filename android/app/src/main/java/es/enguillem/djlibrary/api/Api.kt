@@ -102,6 +102,16 @@ class Api(private val sesion: Sesion) {
 
     suspend fun playlist(id: Int): Playlist = json.decodeFromString(Playlist.serializer(), leer("/crates/$id"))
 
+    /** Lo ultimo que se ha descargado. */
+    suspend fun recientes(cuantas: Int = 50): List<Pista> =
+        json.decodeFromString(Pagina.serializer(), leer("/tracks?status=ready&sort=recent&limit=$cuantas")).items
+
+    /** Los tops del dia cruzados, como "Lo que suena" en la web. */
+    suspend fun tops(fuentes: List<String>, cuantas: Int = 100): List<TemaTop> {
+        val q = fuentes.joinToString("&") { "source=" + java.net.URLEncoder.encode(it, "UTF-8") }
+        return json.decodeFromString(Tops.serializer(), leer("/charts/combined?$q&limit=$cuantas")).items
+    }
+
     /** Canciones de la biblioteca que coinciden con el texto (titulo o artista). */
     suspend fun buscar(texto: String, cuantas: Int = 50): List<Pista> {
         val q = java.net.URLEncoder.encode(texto, "UTF-8")

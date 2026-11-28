@@ -41,22 +41,25 @@ def chart_combined(
     todas = charts.combinar(listas, sources)
     combinadas = todas[:limit]
     claves = set().union(*(c.claves for c in combinadas)) if combinadas else set()
-    existentes = (
-        set(
-            db.scalars(
-                Track.__table__.select()
-                .with_only_columns(Track.normalized_key)
-                .where(
-                    Track.normalized_key.in_(list(claves)),
-                    Track.status.in_(
-                        (TrackStatus.ready, TrackStatus.pending, TrackStatus.downloading)
-                    ),
-                )
+    filas = (
+        db.execute(
+            Track.__table__.select()
+            .with_only_columns(Track.normalized_key, Track.id, Track.status)
+            .where(
+                Track.normalized_key.in_(list(claves)),
+                Track.status.in_((TrackStatus.ready, TrackStatus.pending, TrackStatus.downloading)),
             )
-        )
+            .order_by(Track.id)
+        ).all()
         if claves
-        else set()
+        else []
     )
+    existentes = {f.normalized_key for f in filas}
+    # Clave -> la primera cancion descargada con ella
+    listas: dict[str, int] = {}
+    for f in filas:
+        if f.status == TrackStatus.ready:
+            listas.setdefault(f.normalized_key, f.id)
     return ChartCombined(
         items=[
             ChartTrackOut(
@@ -74,6 +77,7 @@ def chart_combined(
                 groups=c.grupos,
                 score=round(c.score, 2),
                 already_in_library=bool(c.claves & existentes),
+                library_track_id=next((listas[k] for k in sorted(c.claves) if k in listas), None),
             )
             for c in combinadas
         ],
