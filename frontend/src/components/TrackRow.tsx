@@ -5,6 +5,7 @@ import * as tracksApi from '../api/tracks'
 import { formatDuration } from '../lib/format'
 import { guardarFichero, nombreCancion } from '../lib/guardar'
 import type { Tag, Track, TrackStatus } from '../types/api'
+import { BotonCola } from './BotonCola'
 import { CrateSelect } from './CrateSelect'
 import { EnergyPicker } from './EnergyPicker'
 import { PauseIcon, PlayIcon } from './icons'
@@ -181,6 +182,7 @@ export function TrackRow({
               pendingCrateId={track.pending_crate_id}
             />
           )}
+          {track.status !== 'error' && <BotonCola track={track} />}
           {track.status === 'ready' && (
             <>
               <button type="button" className="btn btn--ghost" disabled={busy} onClick={handleDownload}>

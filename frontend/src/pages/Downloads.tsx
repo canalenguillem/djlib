@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as cratesApi from '../api/crates'
 import * as tracksApi from '../api/tracks'
 import { Alert } from '../components/Alert'
+import { BotonCola } from '../components/BotonCola'
 import { Loading } from '../components/Loading'
 import { PauseIcon, PlayIcon } from '../components/icons'
 import { formatDuration } from '../lib/format'
@@ -259,6 +260,7 @@ export function DownloadsPage() {
                         {t.bpm && <span>· {t.bpm} BPM</span>}
                       </div>
                     </div>
+                    <BotonCola track={t} />
                     <button
                       type="button"
                       className="btn btn--ghost"

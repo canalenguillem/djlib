@@ -3,6 +3,7 @@ from app.models.artist import Artist, ArtistRelation, EnrichmentStatus, track_ar
 from app.models.batch import BatchItemStatus, BatchStatus, DownloadBatch, DownloadBatchItem
 from app.models.crate import Crate, CrateShare, CrateTrack
 from app.models.listen import Listen, ListenSource
+from app.models.player import PlayerState
 from app.models.refresh_token import RefreshToken
 from app.models.search import SearchHistory
 from app.models.spotify import SpotifyAccount
@@ -36,4 +37,5 @@ __all__ = [
     "Listen",
     "ListenSource",
     "SearchHistory",
+    "PlayerState",
 ]

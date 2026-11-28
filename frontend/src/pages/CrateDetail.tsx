@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as cratesApi from '../api/crates'
 import * as tracksApi from '../api/tracks'
 import { Alert } from '../components/Alert'
+import { BotonCola } from '../components/BotonCola'
 import { CompartirPlaylist } from '../components/CompartirPlaylist'
 import { Loading } from '../components/Loading'
 import { PlayIcon, PauseIcon } from '../components/icons'
@@ -241,6 +242,7 @@ export function CrateDetailPage() {
                     >
                       ↓
                     </button>
+                    <BotonCola track={track} />
                     <button
                       type="button"
                       className="btn btn--ghost btn--danger"

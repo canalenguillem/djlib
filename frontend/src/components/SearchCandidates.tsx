@@ -7,6 +7,7 @@ import { refrescarCrates, useCrates } from '../lib/crates'
 import { formatDuration } from '../lib/format'
 import { VersionChips, nombreVersion } from '../lib/versiones'
 import type { SearchCandidate, Sitio, Track, Version } from '../types/api'
+import { BotonCola } from './BotonCola'
 import { CrateSelect } from './CrateSelect'
 import { PauseIcon, PlayIcon } from './icons'
 
@@ -424,13 +425,16 @@ export function SearchCandidates({ candidates, addedIds, addingId, onAdd, versio
               )}
             </button>
             {enBiblioteca ? (
-              <CrateSelect
-                key={enBiblioteca.id}
-                trackId={enBiblioteca.id}
-                crateIds={enBiblioteca.crateIds}
-                pendingCrateId={enBiblioteca.pending}
-                sugerir={nueva !== undefined}
-              />
+              <>
+                <BotonCola track={nueva} trackId={enBiblioteca.id} />
+                <CrateSelect
+                  key={enBiblioteca.id}
+                  trackId={enBiblioteca.id}
+                  crateIds={enBiblioteca.crateIds}
+                  pendingCrateId={enBiblioteca.pending}
+                  sugerir={nueva !== undefined}
+                />
+              </>
             ) : (
               <button
                 type="button"

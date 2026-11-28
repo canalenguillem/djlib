@@ -1,4 +1,5 @@
-import { Link, useLocation } from 'react-router-dom'
+import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 
 import { formatClock } from '../lib/audioEngine'
 import { useReproductor } from '../lib/reproductor'
@@ -9,12 +10,47 @@ import { CloseIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon } from './icons'
 export function PlayerBar() {
   const r = useReproductor()
   const { pathname } = useLocation()
+  const [verCola, setVerCola] = useState(false)
   if (!r.pista || pathname.startsWith('/listen')) return null
 
   const quedan = r.puesto !== null ? r.cola.length - r.puesto - 1 : 0
 
   return (
     <div className="playerbar" role="region" aria-label="Reproductor">
+      {verCola && (
+        <div className="cola" aria-label="Cola de reproducción">
+          <div className="cola__cabecera">
+            <strong>Cola{r.origen ? ` · ${r.origen}` : ''}</strong>
+            <span className="muted">{r.cola.length} canciones</span>
+            <button type="button" className="btn btn--ghost" onClick={() => setVerCola(false)}>
+              Cerrar
+            </button>
+          </div>
+          <ol className="cola__lista">
+            {r.cola.map((t, i) => (
+              <li key={`${t.id}-${i}`} className={i === r.puesto ? 'cola__item cola__item--on' : 'cola__item'}>
+                <button type="button" className="cola__pista" onClick={() => r.irA(i)} title="Ponerla ya">
+                  <span className="cola__num">{i + 1}</span>
+                  <span className="cola__titulo">
+                    <strong>{t.title}</strong>
+                    <span className="muted">{t.artist_text ?? 'Artista desconocido'}</span>
+                  </span>
+                </button>
+                {i !== r.puesto && (
+                  <button
+                    type="button"
+                    className="playerbar__btn"
+                    aria-label={`Quitar ${t.title} de la cola`}
+                    onClick={() => r.quitar(i)}
+                  >
+                    <CloseIcon />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {r.pista.thumbnail_url ? (
         <img className="playerbar__cover" src={r.pista.thumbnail_url} alt="" />
       ) : (
@@ -27,10 +63,10 @@ export function PlayerBar() {
           {r.origen && (
             <>
               {' · '}
-              <Link to="/listen" title="Ver la cola en Escuchar">
+              <button type="button" className="playerbar__origen" onClick={() => setVerCola((v) => !v)}>
                 {r.origen}
                 {quedan > 0 ? ` (${quedan} más)` : ''}
-              </Link>
+              </button>
             </>
           )}
         </span>
@@ -71,6 +107,14 @@ export function PlayerBar() {
         <span className="muted">{formatClock(r.duracion)}</span>
       </div>
       {r.error && <span className="playerbar__error">{r.error}</span>}
+      <button
+        type="button"
+        className={verCola ? 'btn btn--ghost playerbar__colabtn playerbar__colabtn--on' : 'btn btn--ghost playerbar__colabtn'}
+        aria-expanded={verCola}
+        onClick={() => setVerCola((v) => !v)}
+      >
+        Cola ({r.cola.length})
+      </button>
       <button type="button" className="playerbar__btn" aria-label="Cerrar el reproductor" onClick={r.cerrar}>
         <CloseIcon />
       </button>
