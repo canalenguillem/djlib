@@ -97,9 +97,10 @@ export function AccountPage() {
       <AiKeysPanel />
 
       <section className="card">
-        <h2>App para Android y Android Auto</h2>
+        <h2>DJ Library en el móvil</h2>
         <p className="muted">
-          Para escuchar tus playlists en el móvil y en el coche: <Link to="/android">descárgala aquí</Link>.
+          Para escuchar tus playlists en el móvil y en el coche, en Android o en iPhone:{' '}
+          <Link to="/android">mira cómo instalarla</Link>.
         </p>
       </section>
 

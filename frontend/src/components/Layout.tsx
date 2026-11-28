@@ -84,7 +84,7 @@ export function Layout() {
               </NavLink>
             )
           })}
-          <NavLink to="/android">App Android</NavLink>
+          <NavLink to="/android">App móvil</NavLink>
           <NavLink to="/account">Mi cuenta</NavLink>
           {user?.role === 'admin' && <NavLink to="/users">Usuarios</NavLink>}
         </nav>

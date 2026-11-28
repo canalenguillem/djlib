@@ -3533,7 +3533,7 @@ input[type='file'] {
 
 /* Reproductor de toda la aplicacion, fijo abajo */
 .app:has(.playerbar) .content {
-  padding-bottom: 6.5rem;
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
 }
 
 .playerbar {
@@ -3545,7 +3545,8 @@ input[type='file'] {
   display: flex;
   align-items: center;
   gap: 0.8rem;
-  padding: 0.55rem 1rem;
+  /* En el iPhone, por encima de la raya de inicio */
+  padding: 0.55rem 1rem calc(0.55rem + env(safe-area-inset-bottom));
   background: var(--bg-elev);
   border-top: 1px solid var(--border);
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
