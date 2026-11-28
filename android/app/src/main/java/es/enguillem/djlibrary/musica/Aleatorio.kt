@@ -27,7 +27,8 @@ class Aleatorio(private val player: ExoPlayer, private val alCambiar: () -> Unit
     private var firmaCola: List<String> = emptyList()
     // El orden aleatorio que se puso por ultima vez (posiciones en la lista)
     private var ordenPuesto: List<Int> = emptyList()
-    // Orden guardado (en la web o la app) que hay que poner en cuanto entre la cola
+    // Orden que hay que poner en cuanto entre la cola: el guardado (en la web
+    // o la app) o el de "Reproducir en aleatorio" del coche
     var ordenPendiente: List<Int>? = null
     // El orden recien puesto es el guardado: al encender el aleatorio no hay
     // que barajar otra vez. Se consume en el propio aviso.
@@ -44,18 +45,23 @@ class Aleatorio(private val player: ExoPlayer, private val alCambiar: () -> Unit
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
                 val firma = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
-                if (firma == firmaCola) return
-                val anterior = firmaCola
-                firmaCola = firma
                 val pendiente = ordenPendiente
+                // Un orden encargado manda aunque entren las mismas canciones
+                // que ya habia (la misma playlist, otra vez, en aleatorio)
                 if (pendiente != null && pendiente.size == player.mediaItemCount) {
+                    firmaCola = firma
                     ordenPendiente = null
                     poner(pendiente)
                     if (!player.shuffleModeEnabled) {
                         ordenRecuperado = true
                         player.shuffleModeEnabled = true
                     }
-                } else if (player.shuffleModeEnabled) {
+                    return
+                }
+                if (firma == firmaCola) return
+                val anterior = firmaCola
+                firmaCola = firma
+                if (player.shuffleModeEnabled) {
                     val ajustado = ajustar(anterior, firma)
                     if (ajustado != null) poner(ajustado) else barajarConLaActualPrimero()
                 }

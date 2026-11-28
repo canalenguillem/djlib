@@ -79,6 +79,20 @@ class AleatorioTest {
     }
 
     @Test(timeout = 20_000)
+    fun laMismaListaOtraVezEnAleatorioTomaElOrdenEncargado() {
+        player.shuffleModeEnabled = true
+        player.setMediaItems(canciones(5), 0, 0)
+        player.prepare()
+        esperar()
+        val encargado = listOf(3, 1, 4, 0, 2)
+        aleatorio.ordenPendiente = encargado
+        player.setMediaItems(canciones(5), 3, 0)
+        esperar()
+        assertEquals(encargado, aleatorio.ordenQueSuena())
+        assertEquals(3, player.currentMediaItemIndex)
+    }
+
+    @Test(timeout = 20_000)
     fun apagarYEncenderVariasVeces() {
         player.setMediaItems(canciones(10), 0, 0)
         player.prepare()

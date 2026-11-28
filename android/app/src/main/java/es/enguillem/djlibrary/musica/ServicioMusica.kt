@@ -262,6 +262,33 @@ class ServicioMusica : MediaLibraryService() {
         .setMediaMetadata(MediaMetadata.Builder().setTitle(texto).setIsPlayable(false).setIsBrowsable(false).build())
         .build()
 
+    /** La primera fila de una lista en el coche: la pone a sonar entera en
+     *  aleatorio, como el boton de Spotify. */
+    private fun filaAleatorio(que: String, cuantas: Int): MediaItem = MediaItem.Builder()
+        .setMediaId("ale:$que")
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle("Reproducir en aleatorio")
+                .setArtist("$cuantas canciones")
+                .setArtworkUri("android.resource://$packageName/${R.drawable.ic_aleatorio}".toUri())
+                .setIsPlayable(true)
+                .setIsBrowsable(false)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                .build(),
+        )
+        .build()
+
+    private fun conAleatorio(que: String, items: List<MediaItem>): List<MediaItem> =
+        if (items.size > 1) listOf(filaAleatorio(que, items.size)) + items else items
+
+    /** Las canciones de la playlist que pueden sonar ahora: sin conexion,
+     *  solo las descargadas. */
+    private fun sonables(lista: Playlist): List<Pista> {
+        val sinRed = !hayRed()
+        val enMovil = app.descargas.estado.value.completas
+        return lista.tracks.filter { it.status == "ready" && (!sinRed || it.id in enMovil) }
+    }
+
     /** La playlist del servidor; sin conexion, la ficha descargada. Si esta
      *  descargada y tiene canciones nuevas, se bajan. */
     private suspend fun playlist(id: Int): Playlist {
@@ -327,7 +354,8 @@ class ServicioMusica : MediaLibraryService() {
             padre == RECIENTES -> try {
                 val pistas = api.recientes()
                 listas["recientes"] = "Recientes" to pistas
-                pistas.map { item(it, "l:recientes:${it.id}") }.ifEmpty { listOf(aviso("Todavía no has descargado nada")) }
+                conAleatorio("l:recientes", pistas.map { item(it, "l:recientes:${it.id}") })
+                    .ifEmpty { listOf(aviso("Todavía no has descargado nada")) }
             } catch (e: Exception) {
                 listOf(aviso("Sin conexión"))
             }
@@ -340,7 +368,7 @@ class ServicioMusica : MediaLibraryService() {
                         .mapNotNull { t -> t.enBiblioteca?.let { Pista(it, t.title, t.artist, portada = t.imagen) } }
                         .distinctBy { it.id }
                     listas["top-${sesion.id}"] = sesion.nombre to pistas
-                    pistas.map { item(it, "l:top-${sesion.id}:${it.id}") }
+                    conAleatorio("l:top-${sesion.id}", pistas.map { item(it, "l:top-${sesion.id}:${it.id}") })
                         .ifEmpty { listOf(aviso("No tienes ninguna todavía: descárgalas desde la web")) }
                 } catch (e: Exception) {
                     listOf(aviso("Sin conexión"))
@@ -369,13 +397,7 @@ class ServicioMusica : MediaLibraryService() {
             }
             padre.startsWith("crate:") -> {
                 val id = padre.removePrefix("crate:").toInt()
-                val lista = playlist(id)
-                // Sin conexion solo suenan las descargadas
-                val sinRed = !hayRed()
-                val enMovil = app.descargas.estado.value.completas
-                lista.tracks
-                    .filter { it.status == "ready" && (!sinRed || it.id in enMovil) }
-                    .map { item(it, "p:$id:${it.id}") }
+                conAleatorio("crate:$id", sonables(playlist(id)).map { item(it, "p:$id:${it.id}") })
             }
             else -> emptyList()
         }
@@ -480,9 +502,32 @@ class ServicioMusica : MediaLibraryService() {
                     val (crateId, trackId) = unico.removePrefix("p:").split(":").map { it.toInt() }
                     val lista = playlist(crateId)
                     origen = lista.name
-                    val items = lista.tracks.filter { it.status == "ready" }.map { item(it, "p:$crateId:${it.id}") }
+                    val items = sonables(lista).map { item(it, "p:$crateId:${it.id}") }
                     val desde = items.indexOfFirst { trackId(it.mediaId) == trackId }.coerceAtLeast(0)
                     MediaSession.MediaItemsWithStartPosition(items, desde, inicio)
+                }
+                // "Reproducir en aleatorio": la lista entera, barajada, desde
+                // una cualquiera
+                unico != null && unico.startsWith("ale:") -> {
+                    val que = unico.removePrefix("ale:")
+                    val items = if (que.startsWith("crate:")) {
+                        val crateId = que.removePrefix("crate:").toInt()
+                        val lista = playlist(crateId)
+                        origen = lista.name
+                        sonables(lista).map { item(it, "p:$crateId:${it.id}") }
+                    } else {
+                        val clave = que.removePrefix("l:")
+                        val (nombre, pistas) = listas[clave] ?: ("Recientes" to api.recientes())
+                        origen = nombre
+                        pistas.map { item(it, "l:$clave:${it.id}") }
+                    }
+                    if (items.isEmpty()) {
+                        MediaSession.MediaItemsWithStartPosition(items, 0, 0)
+                    } else {
+                        val desde = items.indices.random()
+                        aleatorio.ordenPendiente = listOf(desde) + items.indices.filter { it != desde }.shuffled()
+                        MediaSession.MediaItemsWithStartPosition(items, desde, 0)
+                    }
                 }
                 // Una de Recientes o de un top: suena esa lista desde ella
                 unico != null && unico.startsWith("l:") -> {
