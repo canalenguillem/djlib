@@ -7,6 +7,7 @@ import { useAuth } from './auth/useAuth'
 import { Layout } from './components/Layout'
 import { inicio } from './lib/menus'
 import { AccountPage } from './pages/Account'
+import { AndroidPage } from './pages/Android'
 import { ArtistDetailPage } from './pages/ArtistDetail'
 import { ArtistsPage } from './pages/Artists'
 import { BeatportPage } from './pages/Beatport'
@@ -96,6 +97,7 @@ export const router = createBrowserRouter([
           { element: <RequireMenu menu="downloads" />, children: [{ path: '/downloads', element: <DownloadsPage /> }] },
           { element: <RequireMenu menu="tags" />, children: [{ path: '/tags', element: <TagsPage /> }] },
           { path: '/account', element: <AccountPage /> },
+          { path: '/android', element: <AndroidPage /> },
           {
             element: <RequireAdmin />,
             children: [{ path: '/users', element: <UsersPage /> }],
