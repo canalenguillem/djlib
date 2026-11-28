@@ -64,7 +64,7 @@ def create_from_url(
     url = url.strip()
     if not downloader.is_supported_url(url):
         raise ValueError("Introduce una URL que empiece por http:// o https://")
-    if crate_id is not None and db.get(Crate, crate_id) is None:
+    if crate_id is not None and crate_service.get_visible(db, crate_id, user) is None:
         raise LookupError("Playlist no encontrada.")
 
     # Si es de YouTube podemos deducir el id sin salir a la red y avisar del
@@ -540,14 +540,15 @@ def library_fields(track: Track | None) -> dict:
 
 
 def move_to_crate(
-    db: Session, track: Track, crate_id: int | None, from_crate_id: int | None
+    db: Session, track: Track, crate_id: int | None, from_crate_id: int | None, user: User
 ) -> None:
     """Saca la cancion de un crate y la mete en otro. Si aun se esta
     descargando, el crate nuevo queda apuntado y entra al terminar.
 
-    Lanza LookupError si alguno de los crates no existe."""
-    destino = db.get(Crate, crate_id) if crate_id is not None else None
-    origen = db.get(Crate, from_crate_id) if from_crate_id is not None else None
+    Lanza LookupError si alguno de los crates no existe o no es del usuario
+    (ni se lo han compartido)."""
+    destino = crate_service.get_visible(db, crate_id, user) if crate_id is not None else None
+    origen = crate_service.get_visible(db, from_crate_id, user) if from_crate_id is not None else None
     if (crate_id is not None and destino is None) or (from_crate_id is not None and origen is None):
         raise LookupError("Playlist no encontrada.")
 

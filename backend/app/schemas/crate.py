@@ -19,6 +19,23 @@ class CrateSummary(BaseModel):
     updated_at: datetime
     track_count: int = 0
     total_seconds: int = 0
+    # Quien la creo y si es del que la mira: renombrar, borrar y compartir es
+    # solo del dueño
+    owner_username: str | None = None
+    is_owner: bool = False
+    # Con quien esta compartida (nombres de usuario)
+    shared_with: list[str] = []
+
+
+class CrateShares(BaseModel):
+    """Con quien se comparte: la lista completa de usuarios."""
+
+    user_ids: list[int]
+
+
+class ShareCandidate(BaseModel):
+    id: int
+    username: str
 
 
 class CrateDetail(CrateSummary):

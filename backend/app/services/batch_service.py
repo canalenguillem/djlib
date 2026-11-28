@@ -24,10 +24,9 @@ from app.models.batch import (
     DownloadBatch,
     DownloadBatchItem,
 )
-from app.models.crate import Crate
 from app.models.track import Track, TrackStatus
 from app.models.user import User
-from app.services import downloader, track_service
+from app.services import crate_service, downloader, track_service
 from app.services.downloader import DownloadError
 
 # Menos que esto es un avance o un trozo para redes, no la cancion: pasa mucho
@@ -56,7 +55,7 @@ def create_batch(
 ) -> DownloadBatch:
     """Crea la tanda con sus canciones pendientes. LookupError si el crate no
     existe."""
-    if crate_id is not None and db.get(Crate, crate_id) is None:
+    if crate_id is not None and crate_service.get_visible(db, crate_id, user) is None:
         raise LookupError("Playlist no encontrada.")
     batch = DownloadBatch(
         user_id=user.id, name=name.strip()[:200] or "Descargas", crate_id=crate_id, version=version, source=source
@@ -217,7 +216,7 @@ def process_item(session_factory, item_id: int) -> None:
             # Ya la tenias: solo se mete en el crate
             if crate_id is not None:
                 try:
-                    track_service.move_to_crate(db, existente, crate_id, None)
+                    track_service.move_to_crate(db, existente, crate_id, None, db.merge(user))
                     db.commit()
                 except LookupError:
                     db.rollback()  # el crate se ha borrado mientras tanto

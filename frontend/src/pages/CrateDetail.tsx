@@ -5,13 +5,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as cratesApi from '../api/crates'
 import * as tracksApi from '../api/tracks'
 import { Alert } from '../components/Alert'
+import { CompartirPlaylist } from '../components/CompartirPlaylist'
 import { Loading } from '../components/Loading'
 import { PlayIcon, PauseIcon } from '../components/icons'
 import { formatTotal } from '../lib/duration'
 import { formatDuration } from '../lib/format'
 import { guardarFichero } from '../lib/guardar'
-import type { Crate, Track } from '../types/api'
 import { useReproductor } from '../lib/reproductor'
+import type { Crate, Track } from '../types/api'
 
 export function CrateDetailPage() {
   const { crateId } = useParams()
@@ -133,14 +134,18 @@ export function CrateDetailPage() {
       <p className="muted">
         {crate.track_count} {crate.track_count === 1 ? 'cancion' : 'canciones'}
         {crate.track_count > 0 && ` · ${formatTotal(crate.total_seconds)}`}
+        {!crate.is_owner && crate.owner_username && ` · te la ha compartido ${crate.owner_username}`}
+        {crate.is_owner && crate.shared_with.length > 0 && ` · compartida con ${crate.shared_with.join(', ')}`}
       </p>
 
       {error && <Alert kind="error">{error}</Alert>}
 
       <div className="crate__actions">
-        <button type="button" className="btn btn--ghost" onClick={() => setEditing((v) => !v)}>
-          Renombrar
-        </button>
+        {crate.is_owner && (
+          <button type="button" className="btn btn--ghost" onClick={() => setEditing((v) => !v)}>
+            Renombrar
+          </button>
+        )}
         <button
           type="button"
           className="btn btn--primary"
@@ -153,20 +158,24 @@ export function CrateDetailPage() {
         >
           {busy ? 'Preparando...' : 'Descargar la playlist'}
         </button>
-        <button
-          type="button"
-          className="btn btn--ghost btn--danger"
-          disabled={busy}
-          onClick={() =>
-            guard(async () => {
-              await cratesApi.deleteCrate(id)
-              navigate('/playlists', { replace: true })
-            })
-          }
-        >
-          Borrar playlist
-        </button>
+        {crate.is_owner && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--danger"
+            disabled={busy}
+            onClick={() =>
+              guard(async () => {
+                await cratesApi.deleteCrate(id)
+                navigate('/playlists', { replace: true })
+              })
+            }
+          >
+            Borrar playlist
+          </button>
+        )}
       </div>
+
+      {crate.is_owner && <CompartirPlaylist crate={crate} onCambio={setCrate} />}
 
       <section className="card">
         <h2>Orden del set</h2>

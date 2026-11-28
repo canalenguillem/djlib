@@ -35,9 +35,13 @@ export function CrateSelect({ trackId, crateIds, pendingCrateId, sugerir = false
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave])
 
+  // Solo cuentan las playlists que ve este usuario: la cancion puede estar
+  // tambien en las de otros, que aqui no pintan nada
+  const visibles = actuales.filter((cid) => crates.some((c) => c.id === cid))
+  const pendienteVisible = pendienteId !== null && crates.some((c) => c.id === pendienteId) ? pendienteId : null
   // Si esta en varios, se muestra el primero y se avisa de los demas
-  const actual = pendienteId ?? actuales[0] ?? null
-  const otros = actuales.length - 1
+  const actual = pendienteVisible ?? visibles[0] ?? null
+  const otros = visibles.length - 1
 
   // Solo mientras no tenga crate: despues ya no hace falta
   const [sugerencias, setSugerencias] = useState<CrateSuggestion[]>([])
@@ -122,7 +126,7 @@ export function CrateSelect({ trackId, crateIds, pendingCrateId, sugerir = false
     <span className={`crateselect${actual !== null ? ' crateselect--set' : ''}`}>
       <select
         aria-label="Playlist"
-        title={pendienteId !== null ? 'Entrará en esta playlist al terminar de descargarse' : 'Playlist de la canción'}
+        title={pendienteVisible !== null ? 'Entrará en esta playlist al terminar de descargarse' : 'Playlist de la canción'}
         value={actual ?? ''}
         disabled={guardando}
         onChange={(e) => {

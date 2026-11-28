@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.text import slugify
 from app.core.time import utcnow
-from app.models.crate import Crate, CrateTrack
+from app.models.crate import Crate, CrateShare, CrateTrack
 from app.models.track import Track, TrackStatus
 from app.models.user import User
 
@@ -23,12 +23,50 @@ def get_by_id(db: Session, crate_id: int) -> Crate | None:
     return db.get(Crate, crate_id)
 
 
-def get_by_slug(db: Session, slug: str) -> Crate | None:
-    return db.scalar(select(Crate).where(Crate.slug == slug))
+def es_dueno(crate: Crate, user: User) -> bool:
+    return crate.created_by_user_id == user.id
 
 
-def list_crates(db: Session) -> list[Crate]:
-    return list(db.scalars(select(Crate).order_by(Crate.name)))
+def puede_ver(crate: Crate, user: User) -> bool:
+    """Cada uno ve las suyas y las que le han compartido."""
+    return es_dueno(crate, user) or any(s.user_id == user.id for s in crate.shares)
+
+
+def _visibles(user: User):
+    compartidas = select(CrateShare.crate_id).where(CrateShare.user_id == user.id)
+    return (Crate.created_by_user_id == user.id) | Crate.id.in_(compartidas)
+
+
+def get_visible(db: Session, crate_id: int, user: User) -> Crate | None:
+    """La playlist si el usuario la puede ver; si no, como si no existiera."""
+    crate = db.get(Crate, crate_id)
+    return crate if crate is not None and puede_ver(crate, user) else None
+
+
+def get_by_slug(db: Session, slug: str, owner_id: int | None) -> Crate | None:
+    return db.scalar(select(Crate).where(Crate.slug == slug, Crate.created_by_user_id == owner_id))
+
+
+def list_crates(db: Session, user: User) -> list[Crate]:
+    return list(db.scalars(select(Crate).where(_visibles(user)).order_by(Crate.name)))
+
+
+def set_shares(db: Session, crate: Crate, user_ids: list[int]) -> Crate:
+    """Con quien se comparte: la lista completa. El dueño no cuenta."""
+    validos = {
+        u.id
+        for u in db.scalars(select(User).where(User.id.in_(user_ids), User.is_active.is_(True)))
+        if u.id != crate.created_by_user_id
+    }
+    if len(validos) != len(set(user_ids) - {crate.created_by_user_id}):
+        raise CrateError("Alguno de esos usuarios no existe.")
+    crate.shares = [s for s in crate.shares if s.user_id in validos]
+    ya = {s.user_id for s in crate.shares}
+    for user_id in sorted(validos - ya):
+        crate.shares.append(CrateShare(user_id=user_id))
+    crate.updated_at = utcnow()
+    db.flush()
+    return crate
 
 
 def _renumber(crate: Crate) -> None:
@@ -65,8 +103,8 @@ def create_crate(
     slug = slugify(name)
     if not slug:
         raise CrateError("El nombre de la playlist no es valido.")
-    if get_by_slug(db, slug) is not None:
-        raise CrateError(f"Ya existe una playlist llamada '{name}'.")
+    if get_by_slug(db, slug, user.id) is not None:
+        raise CrateError(f"Ya tienes una playlist llamada '{name}'.")
 
     crate = Crate(
         name=name,
@@ -88,9 +126,9 @@ def rename_crate(db: Session, crate: Crate, name: str) -> Crate:
     slug = slugify(name)
     if not slug:
         raise CrateError("El nombre de la playlist no es valido.")
-    choque = get_by_slug(db, slug)
+    choque = get_by_slug(db, slug, crate.created_by_user_id)
     if choque is not None and choque.id != crate.id:
-        raise CrateError(f"Ya existe una playlist llamada '{name}'.")
+        raise CrateError(f"Ya tienes una playlist llamada '{name}'.")
     crate.name = name
     crate.slug = slug
     crate.updated_at = utcnow()

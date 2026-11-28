@@ -222,6 +222,11 @@ export interface CrateSummary {
   updated_at: string
   track_count: number
   total_seconds: number
+  /** Quien la creo; renombrar, borrar y compartir es solo suyo. */
+  owner_username: string | null
+  is_owner: boolean
+  /** Con quien esta compartida. */
+  shared_with: string[]
 }
 
 export interface Crate extends CrateSummary {

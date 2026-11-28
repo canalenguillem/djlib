@@ -49,3 +49,13 @@ export function reorderCrate(id: number, trackIds: number[]): Promise<Crate> {
 export function exportCrate(id: number): Promise<Blob> {
   return apiFetchBlob(`/crates/${id}/export`)
 }
+
+/** Con quien se puede compartir: los demas usuarios. */
+export function shareCandidates(): Promise<{ id: number; username: string }[]> {
+  return apiFetch<{ id: number; username: string }[]>('/crates/share-candidates')
+}
+
+/** Con quien esta compartida: la lista completa. Solo el dueño. */
+export function setShares(id: number, userIds: number[]): Promise<Crate> {
+  return apiFetch<Crate>(`/crates/${id}/shares`, { method: 'PUT', body: { user_ids: userIds } })
+}

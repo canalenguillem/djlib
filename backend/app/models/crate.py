@@ -30,6 +30,27 @@ class CrateTrack(Base):
     track: Mapped["Track"] = relationship(lazy="selectin")  # noqa: F821
 
 
+class CrateShare(Base):
+    """Una playlist que su dueño comparte con otro usuario. Quien la recibe la
+    ve, la escucha, la descarga y puede añadir, quitar y ordenar canciones;
+    renombrarla, borrarla y compartirla es solo del dueño."""
+
+    __tablename__ = "crate_shares"
+
+    crate_id: Mapped[int] = mapped_column(
+        ForeignKey("crates.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+    crate: Mapped["Crate"] = relationship(back_populates="shares")
+    user: Mapped["User"] = relationship(lazy="selectin")  # noqa: F821
+
+    __table_args__ = ({"mysql_engine": "InnoDB"},)
+
+
 class Crate(Base):
     """Una seleccion de canciones con nombre y orden propio: "warm-up del
     sabado", "cierre 90s". A diferencia de un filtro, no cambia sola."""
@@ -48,6 +69,11 @@ class Crate(Base):
         DateTime, nullable=False, default=utcnow, onupdate=utcnow
     )
 
+    owner: Mapped["User | None"] = relationship(lazy="selectin")  # noqa: F821
+    shares: Mapped[list[CrateShare]] = relationship(
+        back_populates="crate", cascade="all, delete-orphan", lazy="selectin"
+    )
+
     entries: Mapped[list[CrateTrack]] = relationship(
         back_populates="crate",
         cascade="all, delete-orphan",
@@ -64,7 +90,9 @@ class Crate(Base):
         return sum(e.track.duration_seconds or 0 for e in self.entries)
 
     __table_args__ = (
-        UniqueConstraint("slug", name="uq_crates_slug"),
+        # El nombre no se repite entre las playlists de un mismo dueño; dos
+        # usuarios si pueden tener cada uno su "Warm-up"
+        UniqueConstraint("created_by_user_id", "slug", name="uq_crates_owner_slug"),
         {"mysql_engine": "InnoDB"},
     )
 

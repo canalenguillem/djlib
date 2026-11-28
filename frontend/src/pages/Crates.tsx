@@ -92,6 +92,16 @@ export function CratesPage() {
                 {crate.track_count} {crate.track_count === 1 ? 'cancion' : 'canciones'}
                 {crate.track_count > 0 && ` · ${formatTotal(crate.total_seconds)}`}
               </span>
+              {!crate.is_owner && crate.owner_username && (
+                <span className="badge" title="Te la ha compartido">
+                  de {crate.owner_username}
+                </span>
+              )}
+              {crate.is_owner && crate.shared_with.length > 0 && (
+                <span className="badge" title={`Compartida con ${crate.shared_with.join(', ')}`}>
+                  compartida con {crate.shared_with.length}
+                </span>
+              )}
               {crate.description && <p className="cratecard__desc">{crate.description}</p>}
             </li>
           ))}

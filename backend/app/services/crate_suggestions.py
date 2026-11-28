@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.text import _strip_accents
 from app.models.crate import Crate, CrateTrack
 from app.models.track import Track
+from app.models.user import User
+from app.services import crate_service
 
 MAX_SUGERENCIAS = 3
 MIN_PUNTOS = 3
@@ -54,14 +56,16 @@ class Sugerencia:
     motivos: list[str] = field(default_factory=list)
 
 
-def suggest(db: Session, track: Track) -> list[Sugerencia]:
+def suggest(db: Session, track: Track, user: User) -> list[Sugerencia]:
+    """Solo entre las playlists del usuario y las que le han compartido."""
     ya_esta = set(track.crate_ids)
     if track.pending_crate_id:
         ya_esta.add(track.pending_crate_id)
+    visibles = {c.id for c in crate_service.list_crates(db, user)}
     crates = db.scalars(
-        select(Crate).options(
-            selectinload(Crate.entries).selectinload(CrateTrack.track)
-        )
+        select(Crate)
+        .where(Crate.id.in_(visibles))
+        .options(selectinload(Crate.entries).selectinload(CrateTrack.track))
     ).all()
 
     mios = _artistas(track)

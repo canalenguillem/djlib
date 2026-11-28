@@ -1,7 +1,7 @@
 from app.models.ai import AiKey
 from app.models.artist import Artist, ArtistRelation, EnrichmentStatus, track_artists
 from app.models.batch import BatchItemStatus, BatchStatus, DownloadBatch, DownloadBatchItem
-from app.models.crate import Crate, CrateTrack
+from app.models.crate import Crate, CrateShare, CrateTrack
 from app.models.listen import Listen, ListenSource
 from app.models.refresh_token import RefreshToken
 from app.models.search import SearchHistory
@@ -27,6 +27,7 @@ __all__ = [
     "track_artists",
     "Crate",
     "CrateTrack",
+    "CrateShare",
     "SpotifyAccount",
     "DownloadBatch",
     "DownloadBatchItem",

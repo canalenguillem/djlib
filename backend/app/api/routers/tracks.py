@@ -41,6 +41,7 @@ from app.services import crate_suggestions as crate_suggestions_service
 from app.services import search_history, soundcloud
 from app.services import (
     artist_service,
+    crate_service,
     downloader,
     mp3_service,
     preview,
@@ -79,6 +80,9 @@ def list_tracks(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ) -> TrackPage:
+    # Filtrar por una playlist ajena seria otra forma de verla
+    if crate_id is not None and crate_service.get_visible(db, crate_id, current_user) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Playlist no encontrada.")
     items, total = track_service.list_tracks(
         db,
         search=search,
@@ -380,7 +384,7 @@ def crate_suggestions(track_id: int, current_user: CurrentUser, db: DbSession) -
     track = _get_or_404(db, track_id)
     return [
         CrateSuggestion(crate_id=s.crate.id, name=s.crate.name, reasons=s.motivos)
-        for s in crate_suggestions_service.suggest(db, track)
+        for s in crate_suggestions_service.suggest(db, track, current_user)
     ]
 
 
@@ -390,7 +394,7 @@ def move_track_to_crate(
 ) -> TrackOut:
     track = _get_or_404(db, track_id)
     try:
-        track_service.move_to_crate(db, track, payload.crate_id, payload.from_crate_id)
+        track_service.move_to_crate(db, track, payload.crate_id, payload.from_crate_id, current_user)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     db.commit()
