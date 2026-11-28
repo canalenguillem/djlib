@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Para que la musica siga con la app cerrada y la pantalla apagada -->
@@ -30,6 +31,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Las caratulas para Android Auto, que no las carga de internet. Solo
+             sirve imagenes de YouTube por id: no hay nada privado que proteger -->
+        <provider
+            android:name=".musica.Portadas"
+            android:authorities="es.enguillem.djlibrary.portadas"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
 
         <!-- El reproductor: suena aqui, no en la pantalla, y es lo que ven
              Android Auto, la pantalla de bloqueo y los auriculares -->

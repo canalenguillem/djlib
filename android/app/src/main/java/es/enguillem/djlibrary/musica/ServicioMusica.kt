@@ -197,13 +197,23 @@ class ServicioMusica : MediaLibraryService() {
             MediaMetadata.Builder()
                 .setTitle(pista.title)
                 .setArtist(pista.artista)
-                .setArtworkUri(pista.portada?.toUri())
+                // Para el coche, la copia local: no carga imagenes de internet
+                .setArtworkUri(Portadas.uri(pista.portada) ?: pista.portada?.toUri())
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                 .build(),
         )
         .build()
+
+    /** Lo que llega de la pantalla o del coche: se le pone la direccion del
+     *  audio y, para el coche, la caratula local en vez de la de internet. */
+    private fun completar(m: MediaItem): MediaItem? {
+        val id = trackId(m.mediaId) ?: return null
+        val portada = Portadas.uri(m.mediaMetadata.artworkUri?.toString())
+        val datos = if (portada != null) m.mediaMetadata.buildUpon().setArtworkUri(portada).build() else m.mediaMetadata
+        return m.buildUpon().setUri(api.urlAudio(id)).setMediaMetadata(datos).build()
+    }
 
     private fun carpeta(id: String, titulo: String, subtitulo: String? = null): MediaItem = MediaItem.Builder()
         .setMediaId(id)
@@ -354,8 +364,7 @@ class ServicioMusica : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
-            mediaItems.mapNotNull { m -> trackId(m.mediaId)?.let { m.buildUpon().setUri(api.urlAudio(it)).build() } }
-                .toMutableList(),
+            mediaItems.mapNotNull { completar(it) }.toMutableList(),
         )
 
         override fun onSetMediaItems(
@@ -393,9 +402,7 @@ class ServicioMusica : MediaLibraryService() {
                 }
                 else -> {
                     origen = mediaItems.firstOrNull()?.mediaMetadata?.extras?.getString(EXTRA_ORIGEN) ?: origen
-                    val items = mediaItems.mapNotNull { m ->
-                        trackId(m.mediaId)?.let { m.buildUpon().setUri(api.urlAudio(it)).build() }
-                    }
+                    val items = mediaItems.mapNotNull { completar(it) }
                     // Desde la voz o el sistema el indice puede venir sin definir
                     val desde = if (startIndex == C.INDEX_UNSET) 0 else startIndex
                     MediaSession.MediaItemsWithStartPosition(items, desde.coerceIn(0, (items.size - 1).coerceAtLeast(0)), inicio)
