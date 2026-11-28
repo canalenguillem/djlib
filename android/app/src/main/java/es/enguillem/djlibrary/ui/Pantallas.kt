@@ -185,11 +185,19 @@ private fun Fallo(texto: String) {
 private fun ListaPlaylists(app: DjLibraryApp, alElegir: (PlaylistResumen) -> Unit) {
     var lista by remember { mutableStateOf<List<PlaylistResumen>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var sinConexion by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try {
             lista = app.api.playlists()
         } catch (e: Exception) {
-            error = e.message
+            // Sin conexion: las descargadas
+            val guardadas = app.descargas.guardadas()
+            if (guardadas.isEmpty()) {
+                error = e.message
+            } else {
+                sinConexion = true
+                lista = guardadas.map { PlaylistResumen(it.id, it.name, it.tracks.size) }
+            }
         }
     }
     val cargada = lista
@@ -198,11 +206,21 @@ private fun ListaPlaylists(app: DjLibraryApp, alElegir: (PlaylistResumen) -> Uni
         cargada == null -> Cargando()
         cargada.isEmpty() -> Fallo("Todavía no tienes playlists. Créalas en la web.")
         else -> LazyColumn {
+            if (sinConexion) {
+                item {
+                    Text(
+                        "Sin conexión: solo las playlists descargadas",
+                        color = Color(0xFFFFC56B),
+                        modifier = Modifier.padding(16.dp, 8.dp),
+                    )
+                }
+            }
             itemsIndexed(cargada) { _, p ->
                 Column(Modifier.fillMaxWidth().clickable { alElegir(p) }.padding(16.dp, 12.dp)) {
                     Text(p.name, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp)
                     val cuantas = "${p.canciones} ${if (p.canciones == 1) "canción" else "canciones"}"
-                    Text(if (p.esMia) cuantas else "$cuantas · de ${p.dueno}", color = Apagado, fontSize = 13.sp)
+                    val de = if (p.esMia) cuantas else "$cuantas · de ${p.dueno}"
+                    Text(if (app.descargas.estaGuardada(p.id)) "$de · ⬇ en el móvil" else de, color = Apagado, fontSize = 13.sp)
                 }
                 HorizontalDivider(color = Color(0xFF262D38))
             }
@@ -214,11 +232,20 @@ private fun ListaPlaylists(app: DjLibraryApp, alElegir: (PlaylistResumen) -> Uni
 private fun DetallePlaylist(app: DjLibraryApp, mando: Mando, resumen: PlaylistResumen) {
     var playlist by remember(resumen.id) { mutableStateOf<Playlist?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var sinConexion by remember { mutableStateOf(false) }
+    val descargas by app.descargas.estado.collectAsState()
+    var guardada by remember(resumen.id) { mutableStateOf(app.descargas.estaGuardada(resumen.id)) }
     LaunchedEffect(resumen.id) {
         try {
-            playlist = app.api.playlist(resumen.id)
+            playlist = app.api.playlist(resumen.id).also { app.descargas.sincronizar(it) }
         } catch (e: Exception) {
-            error = e.message
+            val ficha = app.descargas.guardada(resumen.id)
+            if (ficha == null) {
+                error = e.message
+            } else {
+                sinConexion = true
+                playlist = ficha
+            }
         }
     }
     val cargada = playlist
@@ -226,8 +253,38 @@ private fun DetallePlaylist(app: DjLibraryApp, mando: Mando, resumen: PlaylistRe
         error != null -> Fallo(error!!)
         cargada == null -> Cargando()
         else -> {
-            val pistas = cargada.tracks.filter { it.status == "ready" }
+            // Sin conexion solo se pueden escuchar las descargadas
+            val pistas = cargada.tracks.filter { it.status == "ready" && (!sinConexion || it.id in descargas.completas) }
+            val enMovil = pistas.count { it.id in descargas.completas }
+            val bajando = pistas.count { it.id in descargas.enCurso }
             LazyColumn {
+                item {
+                    Row(Modifier.padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (guardada) {
+                            Text(
+                                when {
+                                    bajando > 0 && descargas.esperandoWifi -> "⬇ Esperando wifi · $enMovil de ${pistas.size}"
+                                    bajando > 0 -> "⬇ Descargando · $enMovil de ${pistas.size}"
+                                    else -> "✓ En el móvil · ${app.descargas.megas()} MB en total"
+                                },
+                                color = Apagado,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (!sinConexion) {
+                                TextButton(onClick = {
+                                    app.descargas.quitar(cargada.id)
+                                    guardada = false
+                                }) { Text("Quitar del móvil") }
+                            }
+                        } else if (!sinConexion) {
+                            TextButton(onClick = {
+                                app.descargas.descargar(cargada)
+                                guardada = true
+                            }) { Text("⬇ Descargar para escuchar sin conexión (con wifi)") }
+                        }
+                    }
+                }
                 item {
                     Row(Modifier.padding(16.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
@@ -249,7 +306,13 @@ private fun DetallePlaylist(app: DjLibraryApp, mando: Mando, resumen: PlaylistRe
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(p.title, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(p.artista ?: "Artista desconocido", color = Apagado, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                (if (p.id in descargas.completas) "✓ " else "") + (p.artista ?: "Artista desconocido"),
+                                color = Apagado,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         MenuCola(mando, p)
                     }

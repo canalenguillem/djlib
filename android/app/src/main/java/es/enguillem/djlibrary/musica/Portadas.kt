@@ -69,6 +69,14 @@ class Portadas : ContentProvider() {
         private val ID_VIDEO = Regex("[A-Za-z0-9_-]{6,20}")
         private val DE_YOUTUBE = Regex("^https://i\\.ytimg\\.com/vi/([A-Za-z0-9_-]{6,20})/")
 
+        /** De la direccion local a la de YouTube, para guardarla. */
+        fun original(uri: Uri?): String? {
+            if (uri == null) return null
+            if (uri.scheme != "content") return uri.toString()
+            val id = uri.lastPathSegment?.takeIf { ID_VIDEO.matches(it) } ?: return null
+            return "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+        }
+
         /** La direccion content:// de la caratula, o null si no es de YouTube. */
         fun uri(portada: String?): Uri? {
             val id = portada?.let { DE_YOUTUBE.find(it)?.groupValues?.get(1) } ?: return null

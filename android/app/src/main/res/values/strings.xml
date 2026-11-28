@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DJ Library</string>
+    <string name="canal_descargas">Descargas para escuchar sin conexión</string>
 </resources>

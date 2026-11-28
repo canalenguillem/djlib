@@ -10,7 +10,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
@@ -26,6 +25,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import es.enguillem.djlibrary.DjLibraryApp
 import es.enguillem.djlibrary.R
+import es.enguillem.djlibrary.api.EstadoGuardado
 import es.enguillem.djlibrary.api.EstadoParaGuardar
 import es.enguillem.djlibrary.api.Pista
 import es.enguillem.djlibrary.api.Playlist
@@ -38,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 /** El reproductor de la app. Suena aqui y no en la pantalla, asi que sigue con
  *  la app cerrada, y es lo que ven Android Auto, la pantalla de bloqueo, la
@@ -70,7 +71,8 @@ class ServicioMusica : MediaLibraryService() {
         super.onCreate()
         player = ExoPlayer.Builder(this)
             // El audio se pide con el token, por el mismo cliente que la API
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(api.cliente)))
+            // Lo descargado se lee del movil; el resto, de la red con el token
+            .setMediaSourceFactory(DefaultMediaSourceFactory(app.descargas.fuente))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -160,12 +162,39 @@ class ServicioMusica : MediaLibraryService() {
         )
         // Fuera del scope del servicio: al cerrarse tambien tiene que llegar
         CoroutineScope(Dispatchers.IO).launch { runCatching { api.guardarEstado(estado) } }
+        // Y una copia en el movil, para seguir sin conexion
+        val copia = EstadoGuardado(
+            tracks = (0 until player.mediaItemCount).map { i ->
+                val m = player.getMediaItemAt(i)
+                Pista(
+                    id = ids[i],
+                    title = m.mediaMetadata.title?.toString() ?: "",
+                    artista = m.mediaMetadata.artist?.toString(),
+                    portada = Portadas.original(m.mediaMetadata.artworkUri),
+                )
+            },
+            orden = orden,
+            puesto = estado.puesto,
+            posicion = estado.posicion,
+            origen = origen,
+            aleatorio = estado.aleatorio,
+        )
+        getSharedPreferences("cola", MODE_PRIVATE).edit()
+            .putString("estado", jsonLocal.encodeToString(EstadoGuardado.serializer(), copia)).apply()
     }
+
+    private val jsonLocal = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+    private fun colaLocal(): EstadoGuardado? =
+        getSharedPreferences("cola", MODE_PRIVATE).getString("estado", null)?.let {
+            runCatching { jsonLocal.decodeFromString(EstadoGuardado.serializer(), it) }.getOrNull()
+        }
 
     /** La cola guardada (en la web o aqui), lista para darle a play. */
     private suspend fun colaGuardada(): MediaSession.MediaItemsWithStartPosition? {
         if (!app.sesion.conectada.value) return null
-        val estado = runCatching { api.estado() }.getOrNull() ?: return null
+        // Sin conexion, la copia que se guardo en el movil
+        val estado = runCatching { api.estado() }.getOrNull() ?: colaLocal() ?: return null
         val lista = estado.tracks
         if (lista.isEmpty() || estado.orden.size != lista.size) return null
         origen = estado.origen
@@ -233,9 +262,26 @@ class ServicioMusica : MediaLibraryService() {
         .setMediaMetadata(MediaMetadata.Builder().setTitle(texto).setIsPlayable(false).setIsBrowsable(false).build())
         .build()
 
-    private suspend fun playlist(id: Int): Playlist = playlists[id] ?: api.playlist(id).also { playlists[id] = it }
+    /** La playlist del servidor; sin conexion, la ficha descargada. Si esta
+     *  descargada y tiene canciones nuevas, se bajan. */
+    private suspend fun playlist(id: Int): Playlist {
+        playlists[id]?.let { return it }
+        val p = try {
+            api.playlist(id).also { app.descargas.sincronizar(it) }
+        } catch (e: Exception) {
+            app.descargas.guardada(id) ?: throw e
+        }
+        playlists[id] = p
+        return p
+    }
 
     private val busquedas = mutableMapOf<String, List<MediaItem>>()
+
+    private fun hayRed(): Boolean {
+        val red = getSystemService(android.net.ConnectivityManager::class.java)
+        val capacidades = red.getNetworkCapabilities(red.activeNetwork) ?: return false
+        return capacidades.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
 
     private fun normal(texto: String) =
         java.text.Normalizer.normalize(texto, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()
@@ -278,14 +324,29 @@ class ServicioMusica : MediaLibraryService() {
             padre == PLAYLISTS -> {
                 // Se vuelven a pedir: puede haber nuevas o con mas canciones
                 playlists.clear()
-                api.playlists().map { p ->
-                    val cuantas = "${p.canciones} ${if (p.canciones == 1) "canción" else "canciones"}"
-                    carpeta("crate:${p.id}", p.name, if (p.esMia) cuantas else "$cuantas · de ${p.dueno}")
-                }.ifEmpty { listOf(aviso("Todavía no tienes playlists")) }
+                val enMovil = "· en el móvil"
+                try {
+                    api.playlists().map { p ->
+                        val cuantas = "${p.canciones} ${if (p.canciones == 1) "canción" else "canciones"}"
+                        val de = if (p.esMia) cuantas else "$cuantas · de ${p.dueno}"
+                        carpeta("crate:${p.id}", p.name, if (app.descargas.estaGuardada(p.id)) "$de $enMovil" else de)
+                    }.ifEmpty { listOf(aviso("Todavía no tienes playlists")) }
+                } catch (e: Exception) {
+                    // Sin conexion: solo las descargadas
+                    app.descargas.guardadas().map { p ->
+                        carpeta("crate:${p.id}", p.name, "${p.tracks.size} canciones $enMovil")
+                    }.ifEmpty { listOf(aviso("Sin conexión y sin playlists descargadas")) }
+                }
             }
             padre.startsWith("crate:") -> {
                 val id = padre.removePrefix("crate:").toInt()
-                playlist(id).tracks.filter { it.status == "ready" }.map { item(it, "p:$id:${it.id}") }
+                val lista = playlist(id)
+                // Sin conexion solo suenan las descargadas
+                val sinRed = !hayRed()
+                val enMovil = app.descargas.estado.value.completas
+                lista.tracks
+                    .filter { it.status == "ready" && (!sinRed || it.id in enMovil) }
+                    .map { item(it, "p:$id:${it.id}") }
             }
             else -> emptyList()
         }

@@ -6,6 +6,9 @@
     <!-- Para que la musica siga con la app cerrada y la pantalla apagada -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Bajar playlists para escucharlas sin conexion, aunque se cierre la app -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -39,6 +42,11 @@
             android:authorities="es.enguillem.djlibrary.portadas"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
+
+        <service
+            android:name=".musica.ServicioDescargas"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- El reproductor: suena aqui, no en la pantalla, y es lo que ven
              Android Auto, la pantalla de bloqueo y los auriculares -->
