@@ -73,7 +73,8 @@ export function ListenPage() {
 
   function alternar() {
     if (deEsta) r.alternar()
-    else tocar(0)
+    // Sin elegir cancion: con aleatorio, empieza por una cualquiera
+    else if (crate) r.reproducir(pistas, null, crate.name)
   }
 
   return (

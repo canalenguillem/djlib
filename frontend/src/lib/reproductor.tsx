@@ -33,8 +33,10 @@ export interface Reproductor {
   duracion: number
   aleatorio: boolean
   error: string | null
-  /** Empieza a sonar `lista[desde]` y despues sigue con las demas. */
-  reproducir: (lista: Track[], desde: number, origen?: string) => void
+  /** Empieza a sonar `lista[desde]` y despues sigue con las demas. Con
+   *  `desde` null empieza por la primera, o por una al azar si esta el
+   *  aleatorio puesto. */
+  reproducir: (lista: Track[], desde: number | null, origen?: string) => void
   /** Si `track` es la que suena, pausa o sigue; si no, la pone. */
   alternarPista: (track: Track, lista: Track[], origen?: string) => void
   alternar: () => void
@@ -140,8 +142,11 @@ export function ReproductorProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  function reproducir(nueva: Track[], desde: number, nuevoOrigen?: string) {
+  function reproducir(nueva: Track[], elegida: number | null, nuevoOrigen?: string) {
     if (!nueva.length) return
+    // Sin cancion elegida, con aleatorio, se empieza por cualquiera: si no, la
+    // primera seria siempre la misma
+    const desde = elegida ?? (aleatorio ? Math.floor(Math.random() * nueva.length) : 0)
     const nuevoOrden = aleatorio ? barajar(nueva.length, desde) : nueva.map((_, i) => i)
     setLista(nueva)
     setOrden(nuevoOrden)
@@ -154,7 +159,7 @@ export function ReproductorProvider({ children }: { children: ReactNode }) {
     const elemento = audio.current
     if (!elemento) return
     if (puesto === null) {
-      if (cola.length) void tocar(cola, 0)
+      if (lista.length) reproducir(lista, null, origen ?? undefined)
     } else if (elemento.paused) {
       void elemento.play().catch(() => undefined)
     } else {
