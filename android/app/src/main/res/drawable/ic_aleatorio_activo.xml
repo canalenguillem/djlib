@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aleatorio encendido: el mismo, con una raya debajo (los iconos de la
+     notificacion y del coche se pintan de un solo color) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M10.59,8.17L5.41,3 4,4.41l5.17,5.17 1.42,-1.41zM14.5,3l2.04,2.04L4,17.59 5.41,19 17.96,6.46 20,8.5L20,3h-5.5zM14.83,12.41l-1.41,1.41 3.13,3.13L14.5,19L20,19v-5.5l-2.04,2.04 -3.13,-3.13z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M4,21h16v1.6H4z" />
+</vector>

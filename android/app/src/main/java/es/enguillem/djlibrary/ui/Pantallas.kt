@@ -215,11 +215,16 @@ private fun DetallePlaylist(app: DjLibraryApp, mando: Mando, resumen: PlaylistRe
             val pistas = cargada.tracks.filter { it.status == "ready" }
             LazyColumn {
                 item {
-                    Button(
-                        enabled = pistas.isNotEmpty(),
-                        onClick = { mando.reproducir(pistas, 0, cargada.name) },
-                        modifier = Modifier.padding(16.dp, 4.dp),
-                    ) { Text("▶  Reproducir todo") }
+                    Row(Modifier.padding(16.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = pistas.isNotEmpty(),
+                            onClick = { mando.reproducir(pistas, 0, cargada.name) },
+                        ) { Text("▶  Reproducir todo") }
+                        Button(
+                            enabled = pistas.size > 1,
+                            onClick = { mando.reproducir(pistas, 0, cargada.name, aleatorio = true) },
+                        ) { Text("🔀  Aleatorio") }
+                    }
                 }
                 itemsIndexed(pistas) { i, p ->
                     Row(
@@ -262,6 +267,9 @@ private fun MiniReproductor(mando: Mando) {
         Column(Modifier.weight(1f)) {
             Text(s.titulo ?: "", color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.artista ?: "", color = Apagado, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(onClick = { mando.alternarAleatorio() }) {
+            Text("🔀", fontSize = 18.sp, color = if (s.aleatorio) MaterialTheme.colorScheme.primary else Apagado)
         }
         TextButton(onClick = { mando.anterior() }) { Text("⏮", fontSize = 20.sp) }
         TextButton(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 22.sp) }

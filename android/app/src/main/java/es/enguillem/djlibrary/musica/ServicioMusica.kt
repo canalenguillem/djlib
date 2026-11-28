@@ -9,15 +9,20 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -60,6 +65,12 @@ class ServicioMusica : MediaLibraryService() {
     private var origen: String? = null
     private val playlists = mutableMapOf<Int, Playlist>()
 
+    // Orden aleatorio guardado que hay que poner en cuanto entre la cola
+    private var ordenPendiente: List<Int>? = null
+    // Mientras se cambia el orden aleatorio, para no reaccionar a ese cambio
+    private var ajustando = false
+    private val comandoAleatorio = SessionCommand(ACCION_ALEATORIO, Bundle.EMPTY)
+
     override fun onCreate() {
         super.onCreate()
         player = ExoPlayer.Builder(this)
@@ -81,6 +92,28 @@ class ServicioMusica : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = guardar()
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) guardar()
+            }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                if (shuffleModeEnabled) barajarConLaActualPrimero()
+                sesionMedia.setCustomLayout(ImmutableList.of(botonAleatorio()))
+                guardar()
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (ajustando || reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+                val pendiente = ordenPendiente
+                if (pendiente != null && pendiente.size == player.mediaItemCount) {
+                    // La cola guardada estaba barajada: se pone tal cual
+                    ordenPendiente = null
+                    ajustando = true
+                    player.setShuffleOrder(DefaultShuffleOrder(pendiente.toIntArray(), System.nanoTime()))
+                    player.shuffleModeEnabled = true
+                    ajustando = false
+                } else if (player.shuffleModeEnabled) {
+                    // Lista nueva con el aleatorio puesto: empieza por la elegida
+                    barajarConLaActualPrimero()
+                }
             }
         })
 
@@ -123,19 +156,55 @@ class ServicioMusica : MediaLibraryService() {
         super.onDestroy()
     }
 
+    // --- Aleatorio -----------------------------------------------------------
+
+    /** El aleatorio de ExoPlayer baraja todo, y empezando por una del medio
+     *  se saltaria las que quedaron delante. Como en la web: la que suena va
+     *  primero y el resto detras, barajado. */
+    private fun barajarConLaActualPrimero() {
+        val total = player.mediaItemCount
+        if (total < 2) return
+        val actual = player.currentMediaItemIndex.coerceIn(0, total - 1)
+        val resto = (0 until total).filter { it != actual }.shuffled()
+        ajustando = true
+        player.setShuffleOrder(DefaultShuffleOrder((listOf(actual) + resto).toIntArray(), System.nanoTime()))
+        ajustando = false
+    }
+
+    private fun botonAleatorio(): CommandButton = CommandButton.Builder()
+        .setDisplayName(if (player.shuffleModeEnabled) "Quitar aleatorio" else "Aleatorio")
+        .setIconResId(if (player.shuffleModeEnabled) R.drawable.ic_aleatorio_activo else R.drawable.ic_aleatorio)
+        .setSessionCommand(comandoAleatorio)
+        .build()
+
+    /** El orden en que van a sonar: el de la lista, o el barajado. */
+    private fun ordenQueSuena(): List<Int> {
+        if (!player.shuffleModeEnabled) return (0 until player.mediaItemCount).toList()
+        val linea = player.currentTimeline
+        val orden = mutableListOf<Int>()
+        var i = linea.getFirstWindowIndex(true)
+        while (i != C.INDEX_UNSET && orden.size < linea.windowCount) {
+            orden.add(i)
+            i = linea.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+        }
+        return orden
+    }
+
     // --- Cola compartida con la web -----------------------------------------
 
     private fun guardar() {
         if (!app.sesion.conectada.value || player.mediaItemCount == 0) return
         val ids = (0 until player.mediaItemCount).mapNotNull { trackId(player.getMediaItemAt(it).mediaId) }
         if (ids.size != player.mediaItemCount) return
+        val orden = ordenQueSuena()
+        if (orden.size != ids.size) return
         val estado = EstadoParaGuardar(
             trackIds = ids,
-            orden = ids.indices.toList(),
-            puesto = player.currentMediaItemIndex.takeIf { it in ids.indices },
+            orden = orden,
+            puesto = orden.indexOf(player.currentMediaItemIndex).takeIf { it >= 0 },
             posicion = player.currentPosition.coerceAtLeast(0) / 1000.0,
             origen = origen,
-            aleatorio = false,
+            aleatorio = player.shuffleModeEnabled,
         )
         // Fuera del scope del servicio: al cerrarse tambien tiene que llegar
         CoroutineScope(Dispatchers.IO).launch { runCatching { api.guardarEstado(estado) } }
@@ -145,12 +214,16 @@ class ServicioMusica : MediaLibraryService() {
     private suspend fun colaGuardada(): MediaSession.MediaItemsWithStartPosition? {
         if (!app.sesion.conectada.value) return null
         val estado = runCatching { api.estado() }.getOrNull() ?: return null
-        val cola = estado.orden.mapNotNull { estado.tracks.getOrNull(it) }
-        if (cola.isEmpty()) return null
+        val lista = estado.tracks
+        if (lista.isEmpty() || estado.orden.size != lista.size) return null
         origen = estado.origen
+        // La lista en su orden original; si estaba barajada, el orden
+        // aleatorio se pone en cuanto entre (onTimelineChanged)
+        ordenPendiente = if (estado.aleatorio) estado.orden else null
+        val sonaba = estado.puesto?.let { estado.orden.getOrNull(it) } ?: estado.orden.first()
         return MediaSession.MediaItemsWithStartPosition(
-            cola.map { item(it, "t:${it.id}") },
-            (estado.puesto ?: 0).coerceIn(0, cola.size - 1),
+            lista.map { item(it, "t:${it.id}") },
+            sonaba.coerceIn(0, lista.size - 1),
             (estado.posicion * 1000).toLong(),
         )
     }
@@ -257,6 +330,33 @@ class ServicioMusica : MediaLibraryService() {
     }
 
     private inner class Catalogo : MediaLibrarySession.Callback {
+        /** A todos (la app, el coche, la notificacion) se les ofrece tambien
+         *  el boton de aleatorio. */
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val base = super.onConnect(session, controller)
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(base.availableSessionCommands.buildUpon().add(comandoAleatorio).build())
+                .setAvailablePlayerCommands(base.availablePlayerCommands)
+                .setCustomLayout(ImmutableList.of(botonAleatorio()))
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == ACCION_ALEATORIO) {
+                player.shuffleModeEnabled = !player.shuffleModeEnabled
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            return super.onCustomCommand(session, controller, customCommand, args)
+        }
+
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
@@ -393,6 +493,7 @@ class ServicioMusica : MediaLibraryService() {
         const val COLA = "cola"
         const val PLAYLISTS = "playlists"
         const val EXTRA_ORIGEN = "origen"
+        const val ACCION_ALEATORIO = "es.enguillem.djlibrary.ALEATORIO"
 
         /** El id de la cancion en cualquiera de los ids del catalogo:
          *  "t:12", "p:3:12", "c:0:12". */

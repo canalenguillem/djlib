@@ -20,6 +20,7 @@ data class Sonando(
     val portada: String? = null,
     val reproduciendo: Boolean = false,
     val haySiguiente: Boolean = false,
+    val aleatorio: Boolean = false,
     val origen: String? = null,
 )
 
@@ -55,12 +56,17 @@ class Mando(private val context: Context) {
             portada = m.artworkUri?.toString(),
             reproduciendo = c.isPlaying,
             haySiguiente = c.hasNextMediaItem(),
+            aleatorio = c.shuffleModeEnabled,
         )
     }
 
-    /** Pone a sonar la lista desde la cancion elegida. */
-    fun reproducir(pistas: List<Pista>, desde: Int, origen: String) {
+    /** Pone a sonar la lista desde la cancion elegida. Con `aleatorio`,
+     *  empieza por una cualquiera y sigue barajada. */
+    fun reproducir(pistas: List<Pista>, desde: Int, origen: String, aleatorio: Boolean = false) {
         val c = controlador ?: return
+        if (pistas.isEmpty()) return
+        if (aleatorio) c.shuffleModeEnabled = true
+        val inicio = if (aleatorio) pistas.indices.random() else desde
         val extras = ServicioMusica.extrasOrigen(origen)
         val items = pistas.map { p ->
             MediaItem.Builder()
@@ -75,7 +81,7 @@ class Mando(private val context: Context) {
                 )
                 .build()
         }
-        c.setMediaItems(items, desde, 0)
+        c.setMediaItems(items, inicio, 0)
         c.prepare()
         c.play()
     }
@@ -88,6 +94,10 @@ class Mando(private val context: Context) {
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()
         }
+    }
+
+    fun alternarAleatorio() {
+        controlador?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     }
 
     fun siguiente() = controlador?.seekToNextMediaItem()
