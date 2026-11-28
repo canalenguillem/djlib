@@ -26,3 +26,7 @@ backups/
 
 # Credenciales descargadas de Google Cloud: llevan el secreto
 client_secret_*.json
+
+# El apk de la app Android se compila (android/publicar.sh) y se sirve desde
+# la web, pero no se guarda en git
+frontend/public/app/

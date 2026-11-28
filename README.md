@@ -692,3 +692,41 @@ docker/     scripts de inicializacion de MariaDB
   `X-Forwarded-For`, que es la que anade el proxy del frontend.
 - `CORS_ORIGINS` solo hace falta si algun dia sirves la API en un dominio
   distinto al del frontend.
+
+## App para Android y Android Auto
+
+En `android/` hay una app nativa (Kotlin, Jetpack Compose y Media3) para
+escuchar las playlists en el movil y en el coche. No descarga musica ni
+gestiona nada: eso sigue en la web. Usa la misma API y el mismo usuario.
+
+- **El reproductor es un servicio** (`musica/ServicioMusica.kt`,
+  `MediaLibraryService` de Media3): suena con la app cerrada y la pantalla
+  apagada, y es lo que ven Android Auto, la pantalla de bloqueo, la
+  notificacion y los botones del volante o de los auriculares.
+- **Android Auto** recorre un catalogo con dos pestañas: *Sonando* (la cola) y
+  *Playlists* (las propias y las compartidas). Al elegir una cancion suena su
+  playlist entera desde ella. Tiene busqueda (la lupa) y voz: "Ok Google, pon
+  Que cabron en DJ Library" pone esa playlist; si no hay playlist con ese
+  nombre, busca canciones en la biblioteca.
+- **La cola es la de la web** (`/me/player`): al abrir la app o al subir al
+  coche sigue por donde se dejo, y se guarda mientras suena.
+- El audio se pide a `/tracks/{id}/file` con el token; el cliente HTTP lo
+  renueva solo cuando caduca.
+
+Se compila en Docker, sin instalar el SDK de Android:
+
+```bash
+android/compilar.sh                 # apk de depuracion
+android/publicar.sh                 # apk firmado, a frontend/public/app/
+docker compose -f docker-compose.prod.yml up -d --build frontend
+```
+
+El apk queda en `https://djlib.enguillem.es/app/djlibrary.apk`, con un enlace
+e instrucciones en Mi cuenta. **La clave de firma** esta en
+`android/keystore/` (fuera de git): sin ella no se pueden publicar
+actualizaciones que se instalen encima de la app que ya tiene la gente, asi
+que hay que guardarla con las copias de seguridad.
+
+Para verla en el coche sin pasar por Google Play, Android Auto tiene que
+aceptar "fuentes desconocidas" (en sus ajustes de desarrollador). Para probar
+sin coche esta el Desktop Head Unit del SDK de Android.

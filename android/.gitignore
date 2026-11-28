@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+# La clave con la que se firma la app: si se pierde, no se puede actualizar
+# la instalada; si se publica, otro podria hacerse pasar por ella
+keystore/
+*.jks
+*.keystore
