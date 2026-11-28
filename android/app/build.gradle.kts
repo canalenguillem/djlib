@@ -22,8 +22,8 @@ android {
         applicationId = "es.enguillem.djlibrary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
         // La misma API que usa la web
         buildConfigField("String", "API_BASE", "\"https://djlib.enguillem.es/api\"")
     }
@@ -55,6 +55,16 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Robolectric necesita una imagen de Android de unos 150 MB. Se deja
+            // una vez en la cache de Docker (/gradle/robolectric) en vez de
+            // bajarla en cada compilacion: Maven Central limita las descargas
+            val imagenes = File("/gradle/robolectric")
+            if (imagenes.isDirectory) {
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", imagenes.path)
+            }
+        }
     }
     buildFeatures {
         compose = true

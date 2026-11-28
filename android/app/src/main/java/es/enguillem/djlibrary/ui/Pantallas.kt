@@ -1,5 +1,6 @@
 package es.enguillem.djlibrary.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +21,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Slider
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -47,8 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import es.enguillem.djlibrary.DjLibraryApp
+import es.enguillem.djlibrary.api.Pista
 import es.enguillem.djlibrary.api.Playlist
 import es.enguillem.djlibrary.api.PlaylistResumen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val Apagado = Color(0xFF8B98A9)
@@ -121,8 +128,15 @@ private fun Entrar(app: DjLibraryApp) {
 @Composable
 private fun Principal(app: DjLibraryApp, mando: Mando) {
     var abierta by remember { mutableStateOf<PlaylistResumen?>(null) }
+    var verSonando by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { runCatching { mando.conectar() } }
+
+    if (verSonando) {
+        BackHandler { verSonando = false }
+        PantallaSonando(mando) { verSonando = false }
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -151,7 +165,7 @@ private fun Principal(app: DjLibraryApp, mando: Mando) {
                 DetallePlaylist(app, mando, actual)
             }
         }
-        MiniReproductor(mando)
+        MiniReproductor(mando) { verSonando = true }
     }
 }
 
@@ -237,6 +251,7 @@ private fun DetallePlaylist(app: DjLibraryApp, mando: Mando, resumen: PlaylistRe
                             Text(p.title, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(p.artista ?: "Artista desconocido", color = Apagado, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        MenuCola(mando, p)
                     }
                 }
             }
@@ -255,11 +270,11 @@ private fun Portada(url: String?, tamano: Int) {
 }
 
 @Composable
-private fun MiniReproductor(mando: Mando) {
+private fun MiniReproductor(mando: Mando, alAbrir: () -> Unit) {
     val s by mando.estado.collectAsState()
     if (s.titulo == null) return
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp, 8.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).clickable(onClick = alAbrir).padding(12.dp, 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Portada(s.portada, 44)
@@ -274,5 +289,136 @@ private fun MiniReproductor(mando: Mando) {
         TextButton(onClick = { mando.anterior() }) { Text("⏮", fontSize = 20.sp) }
         TextButton(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 22.sp) }
         TextButton(enabled = s.haySiguiente, onClick = { mando.siguiente() }) { Text("⏭", fontSize = 20.sp) }
+    }
+}
+
+
+/** "+ Cola": a continuacion de la que suena o al final. */
+@Composable
+private fun MenuCola(mando: Mando, pista: Pista) {
+    var abierto by remember { mutableStateOf(false) }
+    val contexto = LocalContext.current
+    Box {
+        TextButton(onClick = { abierto = true }) { Text("+ Cola") }
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+            DropdownMenuItem(
+                text = { Text("Reproducir a continuación") },
+                onClick = {
+                    abierto = false
+                    mando.encolar(pista, siguiente = true)
+                    Toast.makeText(contexto, "Sonará a continuación", Toast.LENGTH_SHORT).show()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Añadir al final de la cola") },
+                onClick = {
+                    abierto = false
+                    mando.encolar(pista, siguiente = false)
+                    Toast.makeText(contexto, "Al final de la cola", Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+    }
+}
+
+private fun reloj(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** Lo que suena, a pantalla completa: caratula, barra para avanzar, los
+ *  controles y la cola, donde se puede saltar a una cancion o quitarla. */
+@Composable
+private fun PantallaSonando(mando: Mando, alCerrar: () -> Unit) {
+    val s by mando.estado.collectAsState()
+    val cola by mando.cola.collectAsState()
+    var posicion by remember { mutableStateOf(0L) }
+    var duracion by remember { mutableStateOf(0L) }
+    // Mientras se arrastra la barra no se pisa con la posicion real
+    var arrastrando by remember { mutableStateOf<Float?>(null) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val (p, d) = mando.posicion()
+            posicion = p
+            duracion = d
+            delay(500)
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = alCerrar) { Text("⌄  Cerrar") }
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Portada(s.portada, 280) }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                s.titulo ?: "No suena nada",
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(s.artista ?: "", color = Apagado, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            Slider(
+                value = arrastrando ?: posicion.toFloat(),
+                valueRange = 0f..(duracion.toFloat().coerceAtLeast(1f)),
+                enabled = duracion > 0,
+                onValueChange = { arrastrando = it },
+                onValueChangeFinished = {
+                    arrastrando?.let { mando.irAlSegundo(it.toLong()) }
+                    arrastrando = null
+                },
+            )
+            Row(Modifier.fillMaxWidth()) {
+                Text(reloj((arrastrando ?: posicion.toFloat()).toLong()), color = Apagado, fontSize = 12.sp)
+                Spacer(Modifier.weight(1f))
+                Text(reloj(duracion), color = Apagado, fontSize = 12.sp)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { mando.alternarAleatorio() }) {
+                    Text("🔀", fontSize = 22.sp, color = if (s.aleatorio) MaterialTheme.colorScheme.primary else Apagado)
+                }
+                TextButton(onClick = { mando.anterior() }) { Text("⏮", fontSize = 28.sp) }
+                Button(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 28.sp) }
+                TextButton(enabled = s.haySiguiente, onClick = { mando.siguiente() }) { Text("⏭", fontSize = 28.sp) }
+                Spacer(Modifier.width(48.dp))
+            }
+            HorizontalDivider(color = Color(0xFF262D38))
+            Text(
+                "Cola · ${cola.size} ${if (cola.size == 1) "canción" else "canciones"}",
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+        }
+        itemsIndexed(cola, key = { _, c -> "${c.indice}-${c.titulo}" }) { puesto, c ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(if (c.actual) Color(0x2E6F5CFF) else Color.Transparent, RoundedCornerShape(6.dp))
+                    .clickable { mando.irA(c.indice) }
+                    .padding(8.dp, 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${puesto + 1}", color = Apagado, fontSize = 12.sp, modifier = Modifier.width(28.dp))
+                Portada(c.portada, 36)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(c.titulo, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.artista ?: "", color = Apagado, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!c.actual) {
+                    TextButton(onClick = { mando.quitar(c.indice) }) { Text("✕", color = Apagado) }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }

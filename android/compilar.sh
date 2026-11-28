@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 docker volume create djwill-gradle >/dev/null
 docker run --rm -u "$(id -u):$(id -g)" \
-  -e HOME=/tmp/home -e GRADLE_USER_HOME=/gradle \
+  -e HOME=/gradle/home -e GRADLE_USER_HOME=/gradle \
   -v djwill-gradle:/gradle -v "$PWD":/proyecto -w /proyecto \
   ghcr.io/cirruslabs/android-sdk:35 \
-  sh -c "mkdir -p /tmp/home && ./gradlew --no-daemon -q ${1:-assembleDebug}"
+  sh -c "mkdir -p /gradle/home && ./gradlew --no-daemon -q ${1:-assembleDebug}"

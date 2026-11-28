@@ -14,13 +14,19 @@ import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
  *  Ojo con los avisos de ExoPlayer: cambiar el orden aleatorio tambien avisa
  *  de que la lista ha cambiado, y si se cambia desde dentro de otro aviso, ese
  *  aviso llega despues. Barajar al recibirlo no pararia nunca (la app se
- *  quedaba colgada), asi que solo se baraja si cambian las canciones, no el
- *  orden. */
+ *  quedaba colgada), asi que solo se reacciona si cambian las canciones, no
+ *  el orden.
+ *
+ *  Al añadir o quitar canciones con el aleatorio puesto, ExoPlayer coloca las
+ *  nuevas al azar; aqui se conserva el orden que habia y la nueva va justo
+ *  despues de la que suena ("a continuacion") o al final. */
 @androidx.annotation.OptIn(UnstableApi::class)
 class Aleatorio(private val player: ExoPlayer, private val alCambiar: () -> Unit) {
 
     // Las canciones de la cola la ultima vez que se miro
     private var firmaCola: List<String> = emptyList()
+    // El orden aleatorio que se puso por ultima vez (posiciones en la lista)
+    private var ordenPuesto: List<Int> = emptyList()
     // Orden guardado (en la web o la app) que hay que poner en cuanto entre la cola
     var ordenPendiente: List<Int>? = null
     // El orden recien puesto es el guardado: al encender el aleatorio no hay
@@ -39,29 +45,69 @@ class Aleatorio(private val player: ExoPlayer, private val alCambiar: () -> Unit
                 if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
                 val firma = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
                 if (firma == firmaCola) return
+                val anterior = firmaCola
                 firmaCola = firma
                 val pendiente = ordenPendiente
                 if (pendiente != null && pendiente.size == player.mediaItemCount) {
                     ordenPendiente = null
-                    player.setShuffleOrder(DefaultShuffleOrder(pendiente.toIntArray(), System.nanoTime()))
+                    poner(pendiente)
                     if (!player.shuffleModeEnabled) {
                         ordenRecuperado = true
                         player.shuffleModeEnabled = true
                     }
                 } else if (player.shuffleModeEnabled) {
-                    // Lista nueva con el aleatorio puesto: empieza por la elegida
-                    barajarConLaActualPrimero()
+                    val ajustado = ajustar(anterior, firma)
+                    if (ajustado != null) poner(ajustado) else barajarConLaActualPrimero()
                 }
             }
         })
     }
 
+    private fun poner(orden: List<Int>) {
+        ordenPuesto = orden
+        player.setShuffleOrder(DefaultShuffleOrder(orden.toIntArray(), System.nanoTime()))
+    }
+
     private fun barajarConLaActualPrimero() {
         val total = player.mediaItemCount
-        if (total < 2) return
+        if (total < 2) {
+            ordenPuesto = (0 until total).toList()
+            return
+        }
         val actual = player.currentMediaItemIndex.coerceIn(0, total - 1)
-        val resto = (0 until total).filter { it != actual }.shuffled()
-        player.setShuffleOrder(DefaultShuffleOrder((listOf(actual) + resto).toIntArray(), System.nanoTime()))
+        poner(listOf(actual) + (0 until total).filter { it != actual }.shuffled())
+    }
+
+    /** El orden que habia, adaptado a canciones añadidas o quitadas de un
+     *  bloque. null si el cambio es otro (una lista nueva): se baraja de cero. */
+    private fun ajustar(anterior: List<String>, nueva: List<String>): List<Int>? {
+        val orden = ordenPuesto
+        if (orden.size != anterior.size || anterior.isEmpty()) return null
+        val n = nueva.size - anterior.size
+        if (n > 0) {
+            val k = (0..anterior.size).firstOrNull { k ->
+                nueva.subList(0, k) == anterior.subList(0, k) && nueva.subList(k + n, nueva.size) == anterior.subList(k, anterior.size)
+            } ?: return null
+            val desplazado = orden.map { if (it >= k) it + n else it }.toMutableList()
+            val nuevas = (k until k + n).toList()
+            val actual = player.currentMediaItemIndex
+            // Metidas justo detras de la que suena en la lista: a continuacion
+            if (k == actual + 1) {
+                val donde = desplazado.indexOf(actual) + 1
+                desplazado.addAll(donde, nuevas)
+            } else {
+                desplazado.addAll(nuevas)
+            }
+            return desplazado
+        }
+        if (n < 0) {
+            val quitadas = -n
+            val k = (0..nueva.size).firstOrNull { k ->
+                anterior.subList(0, k) == nueva.subList(0, k) && anterior.subList(k + quitadas, anterior.size) == nueva.subList(k, nueva.size)
+            } ?: return null
+            return orden.filter { it !in k until k + quitadas }.map { if (it >= k + quitadas) it - quitadas else it }
+        }
+        return null
     }
 
     /** El orden en que van a sonar: el de la lista, o el barajado. */

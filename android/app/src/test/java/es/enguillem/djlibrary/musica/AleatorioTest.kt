@@ -90,4 +90,46 @@ class AleatorioTest {
         }
         assertEquals((0 until 10).toList(), aleatorio.ordenQueSuena())
     }
+
+    @Test(timeout = 20_000)
+    fun aContinuacionConAleatorioVaDetrasDeLaQueSuena() {
+        player.setMediaItems(canciones(6), 2, 0)
+        player.prepare()
+        player.shuffleModeEnabled = true
+        esperar()
+        val antes = aleatorio.ordenQueSuena()
+        // Como hace el boton "a continuacion": detras de la actual en la lista
+        player.addMediaItem(3, MediaItem.Builder().setMediaId("t:99").setUri("https://x/99").build())
+        esperar()
+        val despues = aleatorio.ordenQueSuena()
+        assertEquals(7, despues.size)
+        assertEquals(2, despues[0])
+        assertEquals(3, despues[1])
+        // El resto, en el mismo orden que tenian (con los indices corridos)
+        assertEquals(antes.drop(1).map { if (it >= 3) it + 1 else it }, despues.drop(2))
+    }
+
+    @Test(timeout = 20_000)
+    fun alFinalConAleatorioVaUltima() {
+        player.setMediaItems(canciones(5), 0, 0)
+        player.prepare()
+        player.shuffleModeEnabled = true
+        esperar()
+        val antes = aleatorio.ordenQueSuena()
+        player.addMediaItem(MediaItem.Builder().setMediaId("t:99").setUri("https://x/99").build())
+        esperar()
+        assertEquals(antes + 5, aleatorio.ordenQueSuena())
+    }
+
+    @Test(timeout = 20_000)
+    fun quitarConAleatorioConservaElOrden() {
+        player.setMediaItems(canciones(6), 0, 0)
+        player.prepare()
+        player.shuffleModeEnabled = true
+        esperar()
+        val antes = aleatorio.ordenQueSuena()
+        player.removeMediaItem(4)
+        esperar()
+        assertEquals(antes.filter { it != 4 }.map { if (it > 4) it - 1 else it }, aleatorio.ordenQueSuena())
+    }
 }
