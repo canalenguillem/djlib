@@ -24,6 +24,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +60,7 @@ import es.enguillem.djlibrary.api.PlaylistResumen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Apagado = Color(0xFF8B98A9)
+internal val Apagado = Color(0xFF8B98A9)
 
 @Composable
 fun Aplicacion(app: DjLibraryApp, mando: Mando) {
@@ -129,6 +131,10 @@ private fun Entrar(app: DjLibraryApp) {
 private fun Principal(app: DjLibraryApp, mando: Mando) {
     var abierta by remember { mutableStateOf<PlaylistResumen?>(null) }
     var verSonando by remember { mutableStateOf(false) }
+    // 0: Playlists, 1: Buscar
+    var seccion by remember { mutableStateOf(0) }
+    // El buscador vive aqui: lo escrito y las descargas siguen al cambiar de pestaña
+    val buscador = remember { Buscador() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { runCatching { mando.conectar() } }
 
@@ -140,11 +146,11 @@ private fun Principal(app: DjLibraryApp, mando: Mando) {
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (abierta != null) {
+            if (seccion == 0 && abierta != null) {
                 TextButton(onClick = { abierta = null }) { Text("←") }
             }
             Text(
-                abierta?.name ?: "Playlists",
+                if (seccion == 1) "Buscar en YouTube" else abierta?.name ?: "Playlists",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -152,17 +158,30 @@ private fun Principal(app: DjLibraryApp, mando: Mando) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (abierta == null) {
+            if (seccion == 0 && abierta == null) {
                 TextButton(onClick = { scope.launch { app.api.salir() } }) { Text("Salir") }
             }
         }
+        TabRow(selectedTabIndex = seccion, containerColor = MaterialTheme.colorScheme.background) {
+            Tab(selected = seccion == 0, onClick = { seccion = 0 }, text = { Text("Playlists") })
+            Tab(selected = seccion == 1, onClick = { seccion = 1 }, text = {
+                val bajando = buscador.bajadas.values.count { it.enCurso }
+                Text(if (bajando > 0) "Buscar · ⬇ $bajando" else "Buscar")
+            })
+        }
         Box(Modifier.weight(1f)) {
             val actual = abierta
-            if (actual == null) {
-                ListaPlaylists(app) { abierta = it }
-            } else {
-                BackHandler { abierta = null }
-                DetallePlaylist(app, mando, actual)
+            when {
+                seccion == 1 -> {
+                    BackHandler { seccion = 0 }
+                    PantallaBuscar(app, mando, buscador, scope)
+                }
+                actual == null -> ListaPlaylists(app) { abierta = it }
+                else -> {
+                    BackHandler { abierta = null }
+                    // Al volver de Buscar se recarga: puede haber canciones nuevas
+                    DetallePlaylist(app, mando, actual)
+                }
             }
         }
         MiniReproductor(mando) { verSonando = true }
@@ -204,7 +223,7 @@ private fun ListaPlaylists(app: DjLibraryApp, alElegir: (PlaylistResumen) -> Uni
     when {
         error != null -> Fallo(error!!)
         cargada == null -> Cargando()
-        cargada.isEmpty() -> Fallo("Todavía no tienes playlists. Créalas en la web.")
+        cargada.isEmpty() -> Fallo("Todavía no tienes playlists. Créalas en la web o desde Buscar.")
         else -> LazyColumn {
             if (sinConexion) {
                 item {
@@ -323,7 +342,7 @@ private fun DetallePlaylist(app: DjLibraryApp, mando: Mando, resumen: PlaylistRe
 }
 
 @Composable
-private fun Portada(url: String?, tamano: Int) {
+internal fun Portada(url: String?, tamano: Int) {
     val forma = Modifier.size(tamano.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF161B22))
     if (url != null) {
         AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = forma)

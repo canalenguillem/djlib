@@ -23,6 +23,7 @@ data class Pista(
     @SerialName("duration_seconds") val duracion: Int? = null,
     @SerialName("thumbnail_url") val portada: String? = null,
     val status: String = "ready",
+    @SerialName("error_message") val error: String? = null,
 )
 
 @Serializable
@@ -77,6 +78,43 @@ data class EstadoParaGuardar(
     val origen: String?,
     val aleatorio: Boolean,
 )
+
+/** Buscar en YouTube por titulo y/o artista, como en la web. */
+@Serializable
+data class BusquedaIn(
+    val title: String? = null,
+    val artist: String? = null,
+    // "extended", "remix", "mashup", "edit"; null para la normal
+    val version: String? = null,
+)
+
+/** Un resultado de YouTube. Si ya esta en la biblioteca trae su id. */
+@Serializable
+data class Candidato(
+    @SerialName("video_id") val videoId: String,
+    val title: String,
+    val channel: String? = null,
+    @SerialName("duration_seconds") val duracion: Int? = null,
+    val url: String,
+    @SerialName("thumbnail_url") val portada: String? = null,
+    @SerialName("already_in_library") val yaEsta: Boolean = false,
+    @SerialName("too_long") val muyLarga: Boolean = false,
+    @SerialName("matches_version") val esLaVersion: Boolean = true,
+    @SerialName("track_id") val trackId: Int? = null,
+)
+
+@Serializable
+data class Resultados(val candidates: List<Candidato> = emptyList(), val notice: String? = null)
+
+/** Bajar al servidor; con playlist, entra en ella al terminar. */
+@Serializable
+data class DescargaIn(val url: String, @SerialName("crate_id") val crateId: Int? = null)
+
+@Serializable
+data class NuevaPlaylistIn(val name: String)
+
+@Serializable
+data class AnadirIn(@SerialName("track_id") val trackId: Int)
 
 @Serializable
 data class ErrorApi(val detail: kotlinx.serialization.json.JsonElement? = null)

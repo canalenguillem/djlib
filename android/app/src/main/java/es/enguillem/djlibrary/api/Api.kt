@@ -12,7 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.util.concurrent.TimeUnit
 
-class ApiError(mensaje: String) : Exception(mensaje)
+class ApiError(mensaje: String, val codigo: Int = 0) : Exception(mensaje)
 
 /** La API de DJ Library, la misma que usa la web. El cliente HTTP pone el
  *  token en cada peticion y, si caduca, lo renueva y repite la peticion: lo
@@ -92,8 +92,45 @@ class Api(private val sesion: Sesion) {
                 sesion.cerrar()
                 throw ApiError("La sesión ha caducado. Vuelve a entrar.")
             }
-            if (!r.isSuccessful) throw ApiError(mensaje(r))
+            if (!r.isSuccessful) throw ApiError(mensaje(r), r.code)
             r.body!!.string()
+        }
+    }
+
+    /** POST/PUT con cuerpo JSON; devuelve la respuesta en texto. */
+    private suspend fun enviar(ruta: String, cuerpoJson: String, metodo: String = "POST"): String = withContext(Dispatchers.IO) {
+        val peticion = Request.Builder().url("$base$ruta").method(metodo, cuerpoJson.toRequestBody(tipoJson)).build()
+        cliente.newCall(peticion).execute().use { r ->
+            if (r.code == 401) {
+                sesion.cerrar()
+                throw ApiError("La sesión ha caducado. Vuelve a entrar.")
+            }
+            if (!r.isSuccessful) throw ApiError(mensaje(r), r.code)
+            r.body?.string().orEmpty()
+        }
+    }
+
+    /** Candidatos de YouTube para un titulo y/o artista (tarda unos segundos). */
+    suspend fun buscarEnYoutube(titulo: String, artista: String, version: String?): Resultados {
+        val cuerpo = BusquedaIn(titulo.trim().ifEmpty { null }, artista.trim().ifEmpty { null }, version)
+        return json.decodeFromString(Resultados.serializer(), enviar("/tracks/search/preview", json.encodeToString(BusquedaIn.serializer(), cuerpo)))
+    }
+
+    /** Encarga la descarga al servidor. Vuelve enseguida, con la cancion pendiente. */
+    suspend fun descargar(url: String, playlistId: Int?): Pista =
+        json.decodeFromString(Pista.serializer(), enviar("/tracks/from-url", json.encodeToString(DescargaIn.serializer(), DescargaIn(url, playlistId))))
+
+    suspend fun pista(id: Int): Pista = json.decodeFromString(Pista.serializer(), leer("/tracks/$id"))
+
+    suspend fun crearPlaylist(nombre: String): Playlist =
+        json.decodeFromString(Playlist.serializer(), enviar("/crates", json.encodeToString(NuevaPlaylistIn.serializer(), NuevaPlaylistIn(nombre.trim()))))
+
+    /** Mete una cancion ya descargada en una playlist; si ya estaba, nada. */
+    suspend fun anadirAPlaylist(playlistId: Int, trackId: Int) {
+        try {
+            enviar("/crates/$playlistId/tracks", json.encodeToString(AnadirIn.serializer(), AnadirIn(trackId)))
+        } catch (e: ApiError) {
+            if (e.codigo != 409) throw e
         }
     }
 
