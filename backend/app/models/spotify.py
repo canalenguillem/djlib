@@ -39,3 +39,24 @@ class SpotifyAccount(Base):
             # Margen de un minuto: no vale la pena usar un token que expira ya
             and (self.expires_at - utcnow()).total_seconds() > 60
         )
+
+
+class SpotifyApp(Base):
+    """La app de desarrollador de Spotify de un usuario (Client ID y Secret).
+
+    Desde febrero de 2026 una app en modo desarrollo solo admite 5 usuarios y
+    su dueño tiene que tener Premium: con una por persona no hay que dar de
+    alta a nadie a mano. Sin la suya, el usuario usa la del servidor (.env).
+    El secreto se guarda cifrado, como las claves de IA."""
+
+    __tablename__ = "spotify_apps"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    client_secret_cifrado: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow, onupdate=utcnow
+    )

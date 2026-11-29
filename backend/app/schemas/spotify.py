@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SpotifyStatus(BaseModel):
@@ -7,6 +7,17 @@ class SpotifyStatus(BaseModel):
     enabled: bool
     connected: bool
     display_name: str | None = None
+    # La app de desarrollador con la que se conecta: la propia o la del servidor
+    own_app: bool = False
+    own_client_id: str | None = None
+    server_app: bool = False
+    # La que hay que poner en la app de Spotify, tal cual
+    redirect_uri: str = ""
+
+
+class SpotifyAppIn(BaseModel):
+    client_id: str = Field(min_length=1, max_length=100)
+    client_secret: str = Field(min_length=1, max_length=100)
 
 
 class SpotifyAuthUrl(BaseModel):

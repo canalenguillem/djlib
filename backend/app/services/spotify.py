@@ -56,6 +56,10 @@ class SpotifyNotConfigured(SpotifyError):
     pass
 
 
+class SpotifyCredencialesMal(SpotifyError):
+    """El Client ID o el Client Secret no son validos."""
+
+
 class SpotifyNotFound(SpotifyError):
     pass
 
@@ -91,33 +95,49 @@ class PlayedTrack:
         return f"{self.artist} {self.title}".strip()
 
 
+@dataclass(frozen=True)
+class Credenciales:
+    """Client ID y Secret de una app de Spotify: la del usuario o la del servidor."""
+
+    client_id: str
+    client_secret: str
+    # True si son las del propio usuario; False, las del .env
+    propias: bool = False
+
+
+def credenciales_servidor() -> Credenciales | None:
+    """Las del .env, si las hay (respaldo y generos de artistas)."""
+    if settings.spotify_client_id and settings.spotify_client_secret:
+        return Credenciales(settings.spotify_client_id, settings.spotify_client_secret)
+    return None
+
+
 def is_enabled() -> bool:
-    return bool(
-        settings.spotify_client_id
-        and settings.spotify_client_secret
-        and settings.spotify_redirect_uri
-    )
+    """Si el servidor tiene su propia app (la usan los generos de artistas)."""
+    return credenciales_servidor() is not None
 
 
-def _check() -> None:
-    if not is_enabled():
+def _check(cred: Credenciales | None) -> Credenciales:
+    if cred is None:
         raise SpotifyNotConfigured(
-            "Spotify no esta configurado. Faltan SPOTIFY_CLIENT_ID, "
-            "SPOTIFY_CLIENT_SECRET o SPOTIFY_REDIRECT_URI."
+            "Falta tu app de Spotify: pon su Client ID y Client Secret en esta página."
         )
+    if not settings.spotify_redirect_uri:
+        raise SpotifyNotConfigured("Falta SPOTIFY_REDIRECT_URI en el servidor.")
+    return cred
 
 
-def _basic() -> str:
-    par = f"{settings.spotify_client_id}:{settings.spotify_client_secret}"
+def _basic(cred: Credenciales) -> str:
+    par = f"{cred.client_id}:{cred.client_secret}"
     return base64.b64encode(par.encode()).decode()
 
 
-def _post_token(datos: dict) -> dict:
+def _post_token(datos: dict, cred: Credenciales) -> dict:
     try:
         respuesta = httpx.post(
             f"{CUENTAS}/api/token",
             data=datos,
-            headers={"Authorization": f"Basic {_basic()}"},
+            headers={"Authorization": f"Basic {_basic(cred)}"},
             timeout=settings.spotify_timeout_seconds,
         )
     except httpx.HTTPError as exc:
@@ -128,8 +148,12 @@ def _post_token(datos: dict) -> dict:
         descripcion = payload.get("error_description") or payload.get("error") or ""
         if respuesta.status_code == 400 and "redirect_uri" in str(descripcion):
             raise SpotifyError(
-                "Spotify rechaza la redirect URI. Tiene que estar registrada en el "
-                "panel de la app exactamente igual que SPOTIFY_REDIRECT_URI."
+                "Spotify rechaza la redirect URI. Tiene que estar registrada en tu app "
+                f"de Spotify exactamente así: {settings.spotify_redirect_uri}"
+            )
+        if respuesta.status_code in (400, 401) and payload.get("error") == "invalid_client":
+            raise SpotifyCredencialesMal(
+                "Spotify no acepta ese Client ID y Client Secret. Cópialos otra vez de tu app."
             )
         raise SpotifyError(f"Spotify ha devuelto un error: {descripcion or respuesta.status_code}")
     return payload
@@ -138,10 +162,10 @@ def _post_token(datos: dict) -> dict:
 # --- Autorizacion del usuario -----------------------------------------------
 
 
-def authorize_url(state: str) -> str:
-    _check()
+def authorize_url(state: str, cred: Credenciales | None) -> str:
+    cred = _check(cred)
     parametros = {
-        "client_id": settings.spotify_client_id,
+        "client_id": cred.client_id,
         "response_type": "code",
         "redirect_uri": settings.spotify_redirect_uri,
         "scope": SCOPES,
@@ -152,14 +176,15 @@ def authorize_url(state: str) -> str:
     return f"{CUENTAS}/authorize?{urlencode(parametros)}"
 
 
-def exchange_code(code: str) -> Tokens:
-    _check()
+def exchange_code(code: str, cred: Credenciales | None) -> Tokens:
+    cred = _check(cred)
     payload = _post_token(
         {
             "grant_type": "authorization_code",
             "code": code,
             "redirect_uri": settings.spotify_redirect_uri,
-        }
+        },
+        cred,
     )
     return Tokens(
         access_token=payload["access_token"],
@@ -169,9 +194,9 @@ def exchange_code(code: str) -> Tokens:
     )
 
 
-def refresh_tokens(refresh_token: str) -> Tokens:
-    _check()
-    payload = _post_token({"grant_type": "refresh_token", "refresh_token": refresh_token})
+def refresh_tokens(refresh_token: str, cred: Credenciales | None) -> Tokens:
+    cred = _check(cred)
+    payload = _post_token({"grant_type": "refresh_token", "refresh_token": refresh_token}, cred)
     return Tokens(
         access_token=payload["access_token"],
         # Spotify no siempre devuelve uno nuevo: se conserva el que ya habia
@@ -191,14 +216,21 @@ _app_token: tuple[str, float] | None = None
 _app_lock = threading.Lock()
 
 
+def comprobar_credenciales(cred: Credenciales) -> None:
+    """Que Spotify acepta el par (pide un token de aplicacion, no gasta nada)."""
+    _post_token({"grant_type": "client_credentials"}, cred)
+
+
 def app_token() -> str:
-    """Token de aplicacion, cacheado hasta que caduca."""
+    """Token de aplicacion del servidor, cacheado hasta que caduca."""
     global _app_token
-    _check()
+    cred = credenciales_servidor()
+    if cred is None:
+        raise SpotifyNotConfigured("El servidor no tiene app de Spotify.")
     with _app_lock:
         if _app_token and _app_token[1] > time.monotonic() + 60:
             return _app_token[0]
-        payload = _post_token({"grant_type": "client_credentials"})
+        payload = _post_token({"grant_type": "client_credentials"}, cred)
         token = payload["access_token"]
         _app_token = (token, time.monotonic() + int(payload.get("expires_in") or 3600))
         return token

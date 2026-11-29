@@ -1902,6 +1902,30 @@ input[type='file'] {
   flex-wrap: wrap;
 }
 
+/* Pasos para crear la app de Spotify */
+.spotify__pasos {
+  margin: 0.75rem 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.spotify__uri {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.spotify__uri code {
+  word-break: break-all;
+  padding: 0.3rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.15);
+}
+
 /* Escuchar un candidato antes de bajarlo */
 .candidate__play {
   flex: none;

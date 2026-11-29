@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import * as spotifyApi from '../api/spotify'
 import * as tracksApi from '../api/tracks'
 import { Alert } from '../components/Alert'
+import { SpotifyAppPanel } from '../components/SpotifyAppPanel'
 import { AutoDownloadBar, EstadoDescarga, claveCancion, useAutoDownload, useAlCambiarBusqueda, textoBuscar } from '../components/AutoDownload'
 import { Loading } from '../components/Loading'
 import { SearchCandidates } from '../components/SearchCandidates'
@@ -258,10 +259,8 @@ export function SpotifyPage() {
     return (
       <div className="stack">
         <h1>Spotify</h1>
-        <Alert kind="info">
-          Spotify no esta configurado en el servidor. Hacen falta{' '}
-          <code>SPOTIFY_CLIENT_ID</code> y <code>SPOTIFY_CLIENT_SECRET</code>.
-        </Alert>
+        {error && <Alert kind="error">{error}</Alert>}
+        {status && <SpotifyAppPanel status={status} onChange={setStatus} />}
       </div>
     )
   }
@@ -435,6 +434,10 @@ export function SpotifyPage() {
           )}
         </section>
       )}
+      <SpotifyAppPanel status={status} onChange={(nuevo) => {
+        setStatus(nuevo)
+        if (!nuevo.connected) setPlayed(null)
+      }} />
     </div>
   )
 }

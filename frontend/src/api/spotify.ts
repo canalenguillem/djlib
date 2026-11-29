@@ -11,6 +11,15 @@ export function getSpotifyStatus(): Promise<SpotifyStatus> {
   return apiFetch<SpotifyStatus>('/spotify/status')
 }
 
+/** Guarda tu app de Spotify (se comprueba con Spotify antes). */
+export function saveSpotifyApp(client_id: string, client_secret: string): Promise<SpotifyStatus> {
+  return apiFetch<SpotifyStatus>('/spotify/app', { method: 'PUT', body: { client_id, client_secret } })
+}
+
+export function deleteSpotifyApp(): Promise<SpotifyStatus> {
+  return apiFetch<SpotifyStatus>('/spotify/app', { method: 'DELETE' })
+}
+
 /** Devuelve la URL de Spotify a la que hay que mandar al usuario. */
 export function startAuthorization(): Promise<{ url: string }> {
   return apiFetch<{ url: string }>('/spotify/authorize', { method: 'POST' })

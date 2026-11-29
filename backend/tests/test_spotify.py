@@ -21,7 +21,9 @@ def test_requiere_sesion(client: TestClient) -> None:
 
 def test_sin_configurar_no_se_ofrece(client: TestClient, admin_user) -> None:
     estado = client.get("/spotify/status", headers=headers(client)).json()
-    assert estado == {"enabled": False, "connected": False, "display_name": None}
+    assert estado["enabled"] is False
+    assert estado["connected"] is False
+    assert estado["own_app"] is False and estado["server_app"] is False
 
 
 def test_configurado_pero_sin_conectar(

@@ -237,6 +237,13 @@ export interface SpotifyStatus {
   enabled: boolean
   connected: boolean
   display_name: string | null
+  /** Si el usuario ha puesto su propia app de Spotify (Client ID y Secret). */
+  own_app: boolean
+  own_client_id: string | null
+  /** Si el servidor tiene una app de respaldo en el .env. */
+  server_app: boolean
+  /** La redirect URI que hay que poner en la app de Spotify. */
+  redirect_uri: string
 }
 
 export interface PlayedTrack {

@@ -6,7 +6,7 @@ from app.models.listen import Listen, ListenSource
 from app.models.player import PlayerState
 from app.models.refresh_token import RefreshToken
 from app.models.search import SearchHistory
-from app.models.spotify import SpotifyAccount
+from app.models.spotify import SpotifyAccount, SpotifyApp
 from app.models.tag import Tag, TagKind
 from app.models.track import Track, TrackSource, TrackStatus, track_tags
 from app.models.user import User, UserRole
@@ -30,6 +30,7 @@ __all__ = [
     "CrateTrack",
     "CrateShare",
     "SpotifyAccount",
+    "SpotifyApp",
     "DownloadBatch",
     "DownloadBatchItem",
     "BatchStatus",

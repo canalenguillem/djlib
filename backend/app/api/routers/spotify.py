@@ -17,11 +17,12 @@ from app.schemas.spotify import (
     PlaylistOut,
     PlaylistTracks,
     ShazamTracks,
+    SpotifyAppIn,
     SpotifyAuthUrl,
     SpotifyStatus,
 )
-from app.services import spotify
-from app.services.spotify import SpotifyError, SpotifyNotConfigured
+from app.services import spotify, spotify_app
+from app.services.spotify import SpotifyCredencialesMal, SpotifyError, SpotifyNotConfigured
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ def _access_token(db, cuenta: SpotifyAccount) -> str:
     if cuenta.token_vigente():
         return cuenta.access_token  # type: ignore[return-value]
 
-    tokens = spotify.refresh_tokens(cuenta.refresh_token)
+    tokens = spotify.refresh_tokens(cuenta.refresh_token, spotify_app.credenciales(db, cuenta.user_id))
     cuenta.access_token = tokens.access_token
     cuenta.refresh_token = tokens.refresh_token or cuenta.refresh_token
     cuenta.expires_at = spotify.expires_at(tokens.expires_in)
@@ -63,19 +64,51 @@ def spotify_status(current_user: CurrentUser, db: DbSession) -> SpotifyStatus:
         except SpotifyError as exc:
             logger.info("No se pudo leer el perfil de Spotify: %s", exc)
 
+    return _estado(db, current_user.id)
+
+
+def _estado(db, user_id: int) -> SpotifyStatus:
+    cuenta = _cuenta(db, user_id)
+    propia = spotify_app.propia(db, user_id)
     return SpotifyStatus(
-        enabled=spotify.is_enabled(),
+        enabled=spotify_app.credenciales(db, user_id) is not None and bool(settings.spotify_redirect_uri),
         connected=cuenta is not None,
         display_name=cuenta.display_name if cuenta else None,
+        own_app=propia is not None,
+        own_client_id=propia.client_id if propia else None,
+        server_app=spotify.is_enabled(),
+        redirect_uri=settings.spotify_redirect_uri,
     )
 
 
+@router.put("/app", response_model=SpotifyStatus, dependencies=[require_menu(Menu.spotify)])
+def spotify_guardar_app(payload: SpotifyAppIn, current_user: CurrentUser, db: DbSession) -> SpotifyStatus:
+    """Tu propia app de Spotify. Si estabas conectado con otra, hay que reconectar."""
+    try:
+        spotify_app.guardar(db, current_user, payload.client_id, payload.client_secret)
+    except (spotify_app.SpotifyAppError, SpotifyCredencialesMal) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except SpotifyError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    db.commit()
+    return _estado(db, current_user.id)
+
+
+@router.delete("/app", response_model=SpotifyStatus, dependencies=[require_menu(Menu.spotify)])
+def spotify_borrar_app(current_user: CurrentUser, db: DbSession) -> SpotifyStatus:
+    spotify_app.borrar(db, current_user)
+    db.commit()
+    return _estado(db, current_user.id)
+
+
 @router.post("/authorize", response_model=SpotifyAuthUrl, dependencies=[require_menu(Menu.spotify)])
-def spotify_authorize(current_user: CurrentUser) -> SpotifyAuthUrl:
+def spotify_authorize(current_user: CurrentUser, db: DbSession) -> SpotifyAuthUrl:
     """Devuelve la URL a la que mandar al usuario para que de permiso."""
     try:
-        estado = spotify.crear_estado(current_user.id)
-        return SpotifyAuthUrl(url=spotify.authorize_url(estado))
+        cred = spotify_app.credenciales(db, current_user.id)
+        # El estado solo se crea si hay app con la que conectar
+        estado = spotify.crear_estado(current_user.id) if cred else ""
+        return SpotifyAuthUrl(url=spotify.authorize_url(estado, cred))
     except SpotifyNotConfigured as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
@@ -106,7 +139,9 @@ def spotify_callback(
         return RedirectResponse(f"{destino}?error=estado_no_valido")
 
     try:
-        tokens = spotify.exchange_code(code)
+        with SessionLocal() as db:
+            cred = spotify_app.credenciales(db, user_id)
+        tokens = spotify.exchange_code(code, cred)
     except SpotifyError as exc:
         logger.warning("Fallo al canjear el codigo de Spotify: %s", exc)
         return RedirectResponse(f"{destino}?error=canje")
@@ -145,10 +180,10 @@ def spotify_disconnect(current_user: CurrentUser, db: DbSession) -> Response:
 
 
 def _cuenta_conectada(db, user_id: int) -> SpotifyAccount:
-    if not spotify.is_enabled():
+    if spotify_app.credenciales(db, user_id) is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Spotify no esta configurado en el servidor.",
+            detail="Falta tu app de Spotify: pon su Client ID y Client Secret en Fuentes › Spotify.",
         )
     cuenta = _cuenta(db, user_id)
     if cuenta is None:
