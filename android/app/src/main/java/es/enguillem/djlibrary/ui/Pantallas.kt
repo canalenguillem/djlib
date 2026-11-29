@@ -377,7 +377,7 @@ private fun MiniReproductor(mando: Mando, alAbrir: () -> Unit) {
 
 /** "+ Cola": a continuacion de la que suena o al final. */
 @Composable
-private fun MenuCola(mando: Mando, pista: Pista) {
+internal fun MenuCola(mando: Mando, pista: Pista) {
     var abierto by remember { mutableStateOf(false) }
     val contexto = LocalContext.current
     Box {

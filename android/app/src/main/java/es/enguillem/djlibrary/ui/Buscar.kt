@@ -2,6 +2,10 @@ package es.enguillem.djlibrary.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,7 +63,7 @@ private val VERSIONES = listOf(null to "Normal", "extended" to "Extended", "remi
 enum class ACola { NO, SIGUIENTE, FINAL }
 
 /** Como sigue cada descarga pedida desde el buscador (por video de YouTube). */
-data class EstadoBajada(val texto: String, val enCurso: Boolean, val error: Boolean = false)
+data class EstadoBajada(val texto: String, val enCurso: Boolean, val error: Boolean = false, val pista: Pista? = null)
 
 /** Lo del buscador que no se pierde al cambiar de pestaña: lo escrito, los
  *  resultados y las descargas en marcha (que siguen aunque se vaya a Playlists). */
@@ -125,7 +129,11 @@ class Buscador {
                         ACola.NO -> null
                     },
                 )
-                bajadas[c.videoId] = EstadoBajada("✓ Descargada" + if (donde.isEmpty()) "" else " · " + donde.joinToString(" · "), enCurso = false)
+                bajadas[c.videoId] = EstadoBajada(
+                    "✓ Descargada" + if (donde.isEmpty()) "" else " · " + donde.joinToString(" · "),
+                    enCurso = false,
+                    pista = pista,
+                )
             } catch (e: Exception) {
                 bajadas[c.videoId] = EstadoBajada("✗ " + (e.message ?: "No se ha podido descargar."), enCurso = false, error = true)
             }
@@ -199,7 +207,7 @@ fun PantallaBuscar(app: DjLibraryApp, mando: Mando, b: Buscador, alcance: Corout
         }
         if (!buscando && lista != null) {
             items(lista, key = { it.videoId }) { c ->
-                FilaCandidato(c, b.bajadas[c.videoId]) { elegido = c }
+                FilaCandidato(c, b.bajadas[c.videoId], mando) { elegido = c }
                 HorizontalDivider(color = Color(0xFF262D38))
             }
         }
@@ -214,7 +222,7 @@ fun PantallaBuscar(app: DjLibraryApp, mando: Mando, b: Buscador, alcance: Corout
 }
 
 @Composable
-private fun FilaCandidato(c: Candidato, bajada: EstadoBajada?, alPedir: () -> Unit) {
+private fun FilaCandidato(c: Candidato, bajada: EstadoBajada?, mando: Mando, alPedir: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Portada(c.portada, 56)
         Spacer(Modifier.width(12.dp))
@@ -242,6 +250,7 @@ private fun FilaCandidato(c: Candidato, bajada: EstadoBajada?, alPedir: () -> Un
         }
         when {
             bajada?.enCurso == true -> CircularProgressIndicator(Modifier.padding(8.dp).width(24.dp), strokeWidth = 2.dp)
+            bajada?.pista != null -> MenuCola(mando, bajada.pista)
             c.muyLarga && !c.yaEsta -> {}
             else -> TextButton(onClick = alPedir) { Text(if (c.yaEsta) "Añadir" else "⬇ Bajar") }
         }
@@ -281,30 +290,43 @@ private fun DialogoDescargar(
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 Text(c.title, color = Apagado, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.padding(4.dp))
+                Text("Cola de reproducción", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                Opcion("No añadir a la cola", cola == ACola.NO) { cola = ACola.NO }
+                Opcion("Reproducir a continuación", cola == ACola.SIGUIENTE) { cola = ACola.SIGUIENTE }
+                Opcion("Al final de la cola", cola == ACola.FINAL) { cola = ACola.FINAL }
+                if (!c.yaEsta && cola != ACola.NO) {
+                    Text("Entra en la cola cuando el servidor la termine de bajar.", color = Apagado, fontSize = 12.sp)
+                }
+                Spacer(Modifier.padding(6.dp))
                 Text("Playlist", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                Opcion("Ninguna", playlist == null) { playlist = null }
-                when {
-                    error != null -> Text(error!!, color = Color(0xFFFFB4AE), fontSize = 13.sp)
-                    playlists == null -> CircularProgressIndicator(Modifier.padding(8.dp))
-                    else -> playlists!!.forEach { p ->
-                        Opcion(if (p.esMia) p.name else "${p.name} (de ${p.dueno})", playlist == p.id) { playlist = p.id }
+                var abierto by remember { mutableStateOf(false) }
+                val nombre = when (playlist) {
+                    null -> "Ninguna"
+                    -1 -> "Nueva playlist…"
+                    else -> playlists?.firstOrNull { it.id == playlist }?.name ?: "…"
+                }
+                Box {
+                    OutlinedButton(onClick = { abierto = true }, enabled = playlists != null, modifier = Modifier.fillMaxWidth()) {
+                        Text(nombre + "  ▾", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+                        DropdownMenuItem(text = { Text("Ninguna") }, onClick = { playlist = null; abierto = false })
+                        DropdownMenuItem(text = { Text("➕ Nueva playlist…") }, onClick = { playlist = -1; abierto = false })
+                        playlists?.forEach { p ->
+                            DropdownMenuItem(
+                                text = { Text(if (p.esMia) p.name else "${p.name} (de ${p.dueno})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                onClick = { playlist = p.id; abierto = false },
+                            )
+                        }
                     }
                 }
-                Opcion("Nueva playlist…", playlist == -1) { playlist = -1 }
+                error?.let { Text(it, color = Color(0xFFFFB4AE), fontSize = 13.sp) }
                 if (playlist == -1) {
                     OutlinedTextField(
                         nombreNueva, { nombreNueva = it },
                         label = { Text("Nombre de la playlist") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-                Spacer(Modifier.padding(4.dp))
-                Text("Cola de reproducción", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                Opcion("No añadir", cola == ACola.NO) { cola = ACola.NO }
-                Opcion("Reproducir a continuación", cola == ACola.SIGUIENTE) { cola = ACola.SIGUIENTE }
-                Opcion("Al final de la cola", cola == ACola.FINAL) { cola = ACola.FINAL }
-                if (!c.yaEsta && cola != ACola.NO) {
-                    Text("Entra en la cola cuando el servidor la termine de bajar.", color = Apagado, fontSize = 12.sp)
                 }
             }
         },
