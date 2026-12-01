@@ -131,7 +131,10 @@ export function SpotifyAppPanel({
               </li>
               <li>
                 En <strong>Which API/SDKs are you planning to use?</strong> marca{' '}
-                <strong>Web API</strong>, acepta las condiciones y pulsa <strong>Save</strong>.
+                <strong>Web API</strong>, acepta las condiciones y pulsa <strong>Save</strong>. Si{' '}
+                <strong>Web API</strong> sale en gris y no se puede marcar, la cuenta con la que has
+                entrado no es Premium (o Spotify aún no lo ha detectado: cierra sesión en el panel y
+                vuelve a entrar).
               </li>
               <li>
                 Dentro de la app, entra en <strong>Settings</strong>. Copia el{' '}
