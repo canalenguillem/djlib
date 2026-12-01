@@ -2,6 +2,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.services.downloader import DownloadError
 from tests.conftest import ADMIN_PASSWORD, USER_PASSWORD, auth_headers, login
 
@@ -127,7 +128,7 @@ def test_alta_por_titulo_y_artista(client: TestClient, admin_user, fake_download
     )
     assert respuesta.status_code == 202
     # Se piden varios candidatos, no solo el primero, y se busca lo que se pidio
-    assert fake_downloader.resolved_queries == ["ytsearch5:Blur - Song 2"]
+    assert fake_downloader.resolved_queries == [f"ytsearch{settings.search_candidates}:Blur - Song 2"]
     assert client.get(f"/tracks/{respuesta.json()['id']}", headers=h).json()["status"] == "ready"
 
 
@@ -368,7 +369,7 @@ def test_solo_con_el_artista_se_piden_mas_candidatos(
         "/tracks/search/preview", json={"artist": "Bad Bunny"}, headers=h
     )
     assert respuesta.status_code == 200
-    assert respuesta.json()["query"] == "ytsearch10:Bad Bunny"
+    assert respuesta.json()["query"] == f"ytsearch{settings.search_artist_candidates}:Bad Bunny"
     assert fake_downloader.searched == [(None, "Bad Bunny")]
 
 
@@ -379,7 +380,7 @@ def test_solo_con_el_titulo_tambien_vale(
         "/tracks/search/preview", json={"title": "Song 2"}, headers=headers(client)
     )
     assert respuesta.status_code == 200
-    assert respuesta.json()["query"] == "ytsearch5:Song 2"
+    assert respuesta.json()["query"] == f"ytsearch{settings.search_candidates}:Song 2"
 
 
 def test_buscar_sin_nada_da_error(client: TestClient, admin_user, fake_downloader) -> None:
@@ -396,7 +397,7 @@ def test_alta_directa_solo_con_el_artista(
     h = headers(client)
     respuesta = client.post("/tracks/search", json={"artist": "Blur"}, headers=h)
     assert respuesta.status_code == 202
-    assert fake_downloader.resolved_queries == ["ytsearch5:Blur"]
+    assert fake_downloader.resolved_queries == [f"ytsearch{settings.search_candidates}:Blur"]
     assert client.get(f"/tracks/{respuesta.json()['id']}", headers=h).json()["status"] == "ready"
 
 
@@ -412,7 +413,7 @@ def test_reintentar_repite_lo_que_pidio_el_usuario(
     fake_downloader.error = None
     fake_downloader.resolved_queries.clear()
     client.post(f"/tracks/{track_id}/retry", headers=h)
-    assert fake_downloader.resolved_queries == ["ytsearch5:Blur"]
+    assert fake_downloader.resolved_queries == [f"ytsearch{settings.search_candidates}:Blur"]
 
 
 def test_el_tipo_y_la_extension_siguen_al_flujo_descargado(

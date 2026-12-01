@@ -52,10 +52,10 @@ class Settings(BaseSettings):
     # apagan: arrancarian contra la base de datos de verdad, no la de pruebas.
     startup_tasks_enabled: bool = True
     # Cuantos resultados se miran antes de elegir.
-    search_candidates: int = 5
+    search_candidates: int = 10
     # Buscando solo por artista se explora, no se busca algo concreto: conviene
     # ver mas para hacerse una idea de lo que hay.
-    search_artist_candidates: int = 10
+    search_artist_candidates: int = 30
     # Que flujo se baja. Se guarda TAL CUAL, sin recodificar: YouTube sirve como
     # mucho unos 130 kbps con perdida, y volver a comprimirlo a mp3 320 solo
     # anade una segunda perdida y triplica el tamano sin anadir informacion.
