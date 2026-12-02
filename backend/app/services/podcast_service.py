@@ -271,6 +271,10 @@ def set_listened(db: Session, ep: PodcastEpisode, listened: bool) -> None:
     ep.listened = listened
     ep.listened_at = utcnow() if listened else None
     ep.is_new = False
+    if listened and ep.status == PENDING:
+        # Ya oido no hace falta bajarlo: sale de la cola. Si se quiere, se
+        # pide a mano con "Descargar"
+        ep.status = NONE
     if not listened:
         # Para oirlo otra vez, desde el principio
         ep.position_seconds = 0

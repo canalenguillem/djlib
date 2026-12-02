@@ -297,3 +297,22 @@ def test_sin_el_menu_no_se_entra(client, admin_user, normal_user, db) -> None:
     db.commit()
     h = auth_headers(login(client, "dj_pepe", USER_PASSWORD)["access_token"])
     assert client.get("/podcasts/channels", headers=h).status_code == 403
+
+
+def test_marcado_como_escuchado_no_se_descarga(client, admin_user, canal) -> None:
+    h = headers(client)
+    episodios = alta(client, h)["episodes"]
+    oido = episodios[0]
+    marcado = client.patch(f"/podcasts/episodes/{oido['id']}", json={"listened": True}, headers=h).json()
+    assert (marcado["listened"], marcado["status"]) == (True, "none")
+    bajar_todo()
+    assert oido["video_id"] not in canal.bajados
+    assert len(canal.bajados) == 4
+
+    # Pedirlo a mano si lo baja, aunque este escuchado
+    client.post(f"/podcasts/episodes/{oido['id']}/download", headers=h)
+    bajar_todo()
+    assert client.get(f"/podcasts/episodes/{oido['id']}", headers=h).json()["status"] == "ready"
+    # Y marcar uno ya bajado no le quita el mp3
+    otro = episodios[1]
+    assert client.patch(f"/podcasts/episodes/{otro['id']}", json={"listened": True}, headers=h).json()["status"] == "ready"
