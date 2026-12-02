@@ -150,10 +150,10 @@ private fun Principal(app: DjLibraryApp, mando: Mando) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (seccion == 0 && abierta != null) {
-                TextButton(onClick = { abierta = null }) { Text("←") }
+                TextButton(onClick = { abierta = null }) { Text("←  Playlists", fontSize = 16.sp) }
             }
             if (seccion == 2 && podcasts.abierto != null) {
-                TextButton(onClick = { podcasts.abierto = null }) { Text("←") }
+                TextButton(onClick = { podcasts.abierto = null }) { Text("←  Canales", fontSize = 16.sp) }
             }
             Text(
                 when (seccion) {
