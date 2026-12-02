@@ -25,6 +25,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import es.enguillem.djlibrary.DjLibraryApp
 import es.enguillem.djlibrary.R
+import es.enguillem.djlibrary.api.Episodio
 import es.enguillem.djlibrary.api.EstadoGuardado
 import es.enguillem.djlibrary.api.EstadoParaGuardar
 import es.enguillem.djlibrary.api.Pista
@@ -83,12 +84,27 @@ class ServicioMusica : MediaLibraryService() {
             )
             // Al quitar los auriculares o desconectar el Bluetooth, pausa
             .setHandleAudioBecomingNoisy(true)
+            // Para los podcasts: los botones de saltar del coche y del reloj
+            .setSeekBackIncrementMs(15_000)
+            .setSeekForwardIncrementMs(30_000)
             .build()
 
         player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = guardar()
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // La velocidad es cosa de los podcasts: la musica, a la suya
+                if (mediaItem != null && podcastId(mediaItem.mediaId) == null && player.playbackParameters.speed != 1f) {
+                    player.setPlaybackSpeed(1f)
+                }
+                guardar()
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) guardar()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // Un podcast que llega al final queda como escuchado
+                if (playbackState == Player.STATE_ENDED) guardar()
             }
 
         })
@@ -146,8 +162,30 @@ class ServicioMusica : MediaLibraryService() {
 
     // --- Cola compartida con la web -----------------------------------------
 
+    private fun hayPodcast(): Boolean =
+        (0 until player.mediaItemCount).any { podcastId(player.getMediaItemAt(it).mediaId) != null }
+
+    /** Por donde va el episodio que suena. Lo guarda el servidor, asi que se
+     *  sigue en el mismo punto desde la web. */
+    private fun guardarPodcast() {
+        val id = player.currentMediaItem?.mediaId?.let { podcastId(it) } ?: return
+        val estado = player.playbackState
+        // Mientras carga, la posicion aun no es de fiar
+        if (estado != Player.STATE_READY && estado != Player.STATE_ENDED) return
+        val dura = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+        val posicion = if (estado == Player.STATE_ENDED && dura != null) dura else player.currentPosition.coerceAtLeast(0)
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { api.guardarProgreso(id, posicion / 1000.0, dura?.let { it / 1000.0 }) }
+        }
+    }
+
     private fun guardar() {
         if (!app.sesion.conectada.value || player.mediaItemCount == 0) return
+        // Un podcast no es la cola de musica: esa se queda como estaba
+        if (hayPodcast()) {
+            guardarPodcast()
+            return
+        }
         val ids = (0 until player.mediaItemCount).mapNotNull { trackId(player.getMediaItemAt(it).mediaId) }
         if (ids.size != player.mediaItemCount) return
         val orden = aleatorio.ordenQueSuena()
@@ -235,12 +273,42 @@ class ServicioMusica : MediaLibraryService() {
         )
         .build()
 
+    private fun itemPodcast(e: Episodio, subtitulo: String? = null): MediaItem = MediaItem.Builder()
+        .setMediaId("pod:${e.id}")
+        .setUri(api.urlPodcast(e.id))
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(e.title)
+                .setArtist(subtitulo ?: e.canal)
+                .setArtworkUri(Portadas.uri(e.portada) ?: e.portada?.toUri())
+                .setIsPlayable(true)
+                .setIsBrowsable(false)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                .build(),
+        )
+        .build()
+
+    /** Donde empezar un episodio: donde se dejo, o desde el principio si ya
+     *  se habia oido o quedaba menos de un minuto. */
+    private fun dondeSeguir(e: Episodio): Long {
+        val casiAlFinal = e.duracion != null && e.posicion > e.duracion - 60
+        return if (e.listened || casiAlFinal) 0L else (e.posicion * 1000).toLong()
+    }
+
+    private fun resumenEpisodio(e: Episodio): String = when {
+        e.listened -> "Escuchado"
+        e.posicion > 5 && e.duracion != null -> "Quedan ${((e.duracion - e.posicion) / 60).toInt().coerceAtLeast(1)} min"
+        e.duracion != null -> "${e.duracion / 60} min"
+        else -> e.canal
+    }
+
     /** Lo que llega de la pantalla o del coche: se le pone la direccion del
      *  audio y, para el coche, la caratula local en vez de la de internet. */
     private fun completar(m: MediaItem): MediaItem? {
-        val id = trackId(m.mediaId) ?: return null
         val portada = Portadas.uri(m.mediaMetadata.artworkUri?.toString())
         val datos = if (portada != null) m.mediaMetadata.buildUpon().setArtworkUri(portada).build() else m.mediaMetadata
+        podcastId(m.mediaId)?.let { return m.buildUpon().setUri(api.urlPodcast(it)).setMediaMetadata(datos).build() }
+        val id = trackId(m.mediaId) ?: return null
         return m.buildUpon().setUri(api.urlAudio(id)).setMediaMetadata(datos).build()
     }
 
@@ -350,7 +418,24 @@ class ServicioMusica : MediaLibraryService() {
                 carpeta(PLAYLISTS, "Playlists"),
                 carpeta(RECIENTES, "Recientes"),
                 carpeta(LO_QUE_SUENA, "Lo que suena"),
+                carpeta(PODCASTS, "Podcasts"),
             )
+            padre == PODCASTS -> try {
+                api.canales().map { c ->
+                    carpeta("canal:${c.id}", c.title, if (c.sinEscuchar > 0) "${c.sinEscuchar} sin escuchar" else "Al día")
+                }.ifEmpty { listOf(aviso("Todavía no sigues ningún canal: añádelo en la app")) }
+            } catch (e: Exception) {
+                listOf(aviso("Sin conexión"))
+            }
+            padre.startsWith("canal:") -> try {
+                // Solo los que ya estan bajados en el servidor: los demas no sonarian
+                api.canal(padre.removePrefix("canal:").toInt()).episodes
+                    .filter { it.status == "ready" }
+                    .map { itemPodcast(it, resumenEpisodio(it)) }
+                    .ifEmpty { listOf(aviso("No hay episodios descargados")) }
+            } catch (e: Exception) {
+                listOf(aviso("Sin conexión"))
+            }
             padre == RECIENTES -> try {
                 val pistas = api.recientes()
                 listas["recientes"] = "Recientes" to pistas
@@ -496,6 +581,16 @@ class ServicioMusica : MediaLibraryService() {
                     origen = titulo
                     MediaSession.MediaItemsWithStartPosition(pistas.map { item(it, "t:${it.id}") }, 0, 0)
                 }
+                // Un episodio de un podcast: suena solo, desde donde se dejo. Se
+                // pregunta al servidor, que sabe si se siguio oyendo en la web
+                unico != null && podcastId(unico) != null -> {
+                    val episodio = runCatching { api.episodio(podcastId(unico)!!) }.getOrNull()
+                    if (episodio != null) {
+                        MediaSession.MediaItemsWithStartPosition(listOf(itemPodcast(episodio)), 0, dondeSeguir(episodio))
+                    } else {
+                        MediaSession.MediaItemsWithStartPosition(mediaItems.mapNotNull { completar(it) }, 0, inicio)
+                    }
+                }
                 // Una cancion de una playlist en Android Auto: suena la playlist
                 // entera desde ella
                 unico != null && unico.startsWith("p:") -> {
@@ -598,6 +693,7 @@ class ServicioMusica : MediaLibraryService() {
         const val PLAYLISTS = "playlists"
         const val RECIENTES = "recientes"
         const val LO_QUE_SUENA = "lo-que-suena"
+        const val PODCASTS = "podcasts"
 
         /** Los tipos de sesion de "Lo que suena", los mismos que en la web
          *  (frontend/src/pages/Charts.tsx): que tops cruza cada uno. */
@@ -615,6 +711,10 @@ class ServicioMusica : MediaLibraryService() {
         /** El id de la cancion en cualquiera de los ids del catalogo:
          *  "t:12", "p:3:12", "c:0:12". */
         fun trackId(mediaId: String): Int? = mediaId.substringAfterLast(':').toIntOrNull()
+
+        /** El id del episodio si es un podcast ("pod:7"); si no, null. */
+        fun podcastId(mediaId: String): Int? =
+            if (mediaId.startsWith("pod:")) mediaId.removePrefix("pod:").toIntOrNull() else null
 
         fun extrasOrigen(origen: String) = Bundle().apply { putString(EXTRA_ORIGEN, origen) }
     }

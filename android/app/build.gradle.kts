@@ -22,8 +22,8 @@ android {
         applicationId = "es.enguillem.djlibrary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.8.1"
+        versionCode = 12
+        versionName = "0.9.0"
         // La misma API que usa la web
         buildConfigField("String", "API_BASE", "\"https://djlib.enguillem.es/api\"")
     }
@@ -77,6 +77,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
+
+    // La ronda que avisa de los episodios nuevos de los podcasts
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

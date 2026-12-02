@@ -9,6 +9,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import es.enguillem.djlibrary.api.Episodio
 import es.enguillem.djlibrary.api.Pista
 import es.enguillem.djlibrary.musica.ServicioMusica
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,9 @@ data class Sonando(
     val reproduciendo: Boolean = false,
     val haySiguiente: Boolean = false,
     val aleatorio: Boolean = false,
+    /** Si lo que suena es un episodio de podcast, su id. */
+    val podcast: Int? = null,
+    val velocidad: Float = 1f,
 )
 
 /** Una cancion de la cola, en el orden en que va a sonar. `indice` es su
@@ -69,6 +73,8 @@ class Mando(private val context: Context) {
             reproduciendo = c.isPlaying,
             haySiguiente = c.hasNextMediaItem(),
             aleatorio = c.shuffleModeEnabled,
+            podcast = c.currentMediaItem?.mediaId?.let { ServicioMusica.podcastId(it) },
+            velocidad = c.playbackParameters.speed,
         )
         _cola.value = ordenQueSuena(c).map { i ->
             val d = c.getMediaItemAt(i).mediaMetadata
@@ -117,6 +123,28 @@ class Mando(private val context: Context) {
         c.prepare()
         c.play()
     }
+
+    /** Pone un episodio de podcast. El servicio lo coloca donde se dejo. */
+    fun reproducirPodcast(e: Episodio) {
+        val c = controlador ?: return
+        val datos = MediaMetadata.Builder().setTitle(e.title).setArtist(e.canal).setArtworkUri(e.portada?.toUri()).build()
+        c.setMediaItems(
+            listOf(MediaItem.Builder().setMediaId("pod:${e.id}").setMediaMetadata(datos).build()),
+            0,
+            (e.posicion * 1000).toLong(),
+        )
+        c.prepare()
+        c.play()
+    }
+
+    /** Adelante o atras unos milisegundos, sin salirse del audio. */
+    fun saltar(ms: Long) {
+        val c = controlador ?: return
+        val tope = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: Long.MAX_VALUE
+        c.seekTo((c.currentPosition + ms).coerceIn(0, tope))
+    }
+
+    fun ponerVelocidad(velocidad: Float) = controlador?.setPlaybackSpeed(velocidad)
 
     /** Añade una cancion a la cola: justo despues de la que suena o al final.
      *  Con la cola vacia, la pone a sonar. */

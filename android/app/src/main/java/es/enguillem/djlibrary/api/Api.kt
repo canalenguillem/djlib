@@ -175,6 +175,57 @@ class Api(private val sesion: Sesion) {
         sesion.cerrar()
     }
 
+    // --- Podcasts ---------------------------------------------------------
+
+    suspend fun canales(): List<Canal> =
+        json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Canal.serializer()), leer("/podcasts/channels"))
+
+    /** Da de alta un canal de YouTube; el servidor baja los mas nuevos. */
+    suspend fun anadirCanal(url: String): Canal =
+        json.decodeFromString(Canal.serializer(), enviar("/podcasts/channels", json.encodeToString(CanalIn.serializer(), CanalIn(url.trim()))))
+
+    suspend fun canal(id: Int): Canal = json.decodeFromString(Canal.serializer(), leer("/podcasts/channels/$id"))
+
+    suspend fun borrarCanal(id: Int) {
+        enviar("/podcasts/channels/$id", "{}", "DELETE")
+    }
+
+    suspend fun bajarSolos(id: Int, valor: Boolean): Canal =
+        json.decodeFromString(Canal.serializer(), enviar("/podcasts/channels/$id", json.encodeToString(BajarSolosIn.serializer(), BajarSolosIn(valor)), "PATCH"))
+
+    /** Lista episodios mas viejos, sin bajarlos. */
+    suspend fun masEpisodios(id: Int): MasEpisodios =
+        json.decodeFromString(MasEpisodios.serializer(), enviar("/podcasts/channels/$id/more", "{}"))
+
+    /** Mira ahora si el canal ha publicado algo. */
+    suspend fun mirarNuevos(id: Int): Canal =
+        json.decodeFromString(Canal.serializer(), enviar("/podcasts/channels/$id/refresh", "{}"))
+
+    suspend fun episodio(id: Int): Episodio = json.decodeFromString(Episodio.serializer(), leer("/podcasts/episodes/$id"))
+
+    suspend fun bajarEpisodio(id: Int): Episodio =
+        json.decodeFromString(Episodio.serializer(), enviar("/podcasts/episodes/$id/download", "{}"))
+
+    suspend fun quitarEpisodio(id: Int): Episodio =
+        json.decodeFromString(Episodio.serializer(), enviar("/podcasts/episodes/$id/download", "{}", "DELETE"))
+
+    suspend fun marcarEscuchado(id: Int, escuchado: Boolean): Episodio =
+        json.decodeFromString(Episodio.serializer(), enviar("/podcasts/episodes/$id", json.encodeToString(EscuchadoIn.serializer(), EscuchadoIn(escuchado)), "PATCH"))
+
+    /** Por donde va un episodio, en segundos. */
+    suspend fun guardarProgreso(id: Int, posicion: Double, duracion: Double?) {
+        enviar("/podcasts/episodes/$id/progress", json.encodeToString(ProgresoIn.serializer(), ProgresoIn(posicion, duracion)), "PUT")
+    }
+
+    /** Los episodios que han salido y aun no se han visto. */
+    suspend fun novedades(): Novedades = json.decodeFromString(Novedades.serializer(), leer("/podcasts/news"))
+
+    suspend fun novedadesVistas(canalId: Int) {
+        enviar("/podcasts/news/seen?channel_id=$canalId", "{}")
+    }
+
+    fun urlPodcast(episodioId: Int) = "$base/podcasts/episodes/$episodioId/audio"
+
     /** El audio original, tal cual se descargo: el reproductor pide trozos
      *  (Range), asi que se puede saltar sin bajarlo entero. */
     fun urlAudio(trackId: Int) = "$base/tracks/$trackId/file"

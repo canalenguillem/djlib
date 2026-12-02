@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">DJ Library</string>
     <string name="canal_descargas">Descargas para escuchar sin conexión</string>
+    <string name="canal_podcasts">Episodios nuevos de los podcasts</string>
 </resources>

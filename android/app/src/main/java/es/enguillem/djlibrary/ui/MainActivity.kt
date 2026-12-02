@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import es.enguillem.djlibrary.DjLibraryApp
+import es.enguillem.djlibrary.musica.AvisosPodcasts
 
 class MainActivity : ComponentActivity() {
     private lateinit var mando: Mando
@@ -23,6 +24,8 @@ class MainActivity : ComponentActivity() {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        // Avisar de los episodios nuevos de los podcasts, aunque la app este cerrada
+        AvisosPodcasts.programar(this)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(

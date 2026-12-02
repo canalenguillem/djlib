@@ -116,5 +116,58 @@ data class NuevaPlaylistIn(val name: String)
 @Serializable
 data class AnadirIn(@SerialName("track_id") val trackId: Int)
 
+/** Un video de un canal que se sigue como podcast. */
+@Serializable
+data class Episodio(
+    val id: Int,
+    @SerialName("channel_id") val canalId: Int = 0,
+    @SerialName("channel_title") val canal: String = "",
+    val title: String,
+    @SerialName("duration_seconds") val duracion: Int? = null,
+    @SerialName("thumbnail_url") val portada: String? = null,
+    @SerialName("published_at") val publicado: String? = null,
+    // none | pending | downloading | ready | error
+    val status: String = "none",
+    @SerialName("error_message") val error: String? = null,
+    @SerialName("position_seconds") val posicion: Double = 0.0,
+    val listened: Boolean = false,
+    @SerialName("is_new") val nuevo: Boolean = false,
+)
+
+/** Un canal de YouTube seguido. En la lista viene sin episodios. */
+@Serializable
+data class Canal(
+    val id: Int,
+    val title: String,
+    val url: String = "",
+    @SerialName("avatar_url") val foto: String? = null,
+    @SerialName("auto_download") val bajarSolos: Boolean = true,
+    @SerialName("episodes_count") val cuantos: Int = 0,
+    @SerialName("unheard_count") val sinEscuchar: Int = 0,
+    @SerialName("new_count") val nuevos: Int = 0,
+    val episodes: List<Episodio> = emptyList(),
+)
+
+@Serializable
+data class CanalIn(val url: String)
+
+@Serializable
+data class MasEpisodios(val added: Int = 0, val channel: Canal)
+
+@Serializable
+data class ProgresoIn(
+    @SerialName("position_seconds") val posicion: Double,
+    @SerialName("duration_seconds") val duracion: Double? = null,
+)
+
+@Serializable
+data class EscuchadoIn(val listened: Boolean)
+
+@Serializable
+data class BajarSolosIn(@SerialName("auto_download") val bajarSolos: Boolean)
+
+@Serializable
+data class Novedades(val count: Int = 0, val episodes: List<Episodio> = emptyList())
+
 @Serializable
 data class ErrorApi(val detail: kotlinx.serialization.json.JsonElement? = null)

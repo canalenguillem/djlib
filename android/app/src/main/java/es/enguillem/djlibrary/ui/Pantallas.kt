@@ -131,12 +131,15 @@ private fun Entrar(app: DjLibraryApp) {
 private fun Principal(app: DjLibraryApp, mando: Mando) {
     var abierta by remember { mutableStateOf<PlaylistResumen?>(null) }
     var verSonando by remember { mutableStateOf(false) }
-    // 0: Playlists, 1: Buscar
+    // 0: Playlists, 1: Buscar, 2: Podcasts
     var seccion by remember { mutableStateOf(0) }
+    val podcasts = remember { Podcasts() }
     // El buscador vive aqui: lo escrito y las descargas siguen al cambiar de pestaña
     val buscador = remember { Buscador() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { runCatching { mando.conectar() } }
+    // El numero de la pestaña: episodios que han salido y aun no se han visto
+    LaunchedEffect(Unit) { runCatching { podcasts.nuevos = app.api.novedades().count } }
 
     if (verSonando) {
         BackHandler { verSonando = false }
@@ -149,8 +152,15 @@ private fun Principal(app: DjLibraryApp, mando: Mando) {
             if (seccion == 0 && abierta != null) {
                 TextButton(onClick = { abierta = null }) { Text("←") }
             }
+            if (seccion == 2 && podcasts.abierto != null) {
+                TextButton(onClick = { podcasts.abierto = null }) { Text("←") }
+            }
             Text(
-                if (seccion == 1) "Buscar en YouTube" else abierta?.name ?: "Playlists",
+                when (seccion) {
+                    1 -> "Buscar en YouTube"
+                    2 -> podcasts.abierto?.title ?: "Podcasts"
+                    else -> abierta?.name ?: "Playlists"
+                },
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -168,6 +178,9 @@ private fun Principal(app: DjLibraryApp, mando: Mando) {
                 val bajando = buscador.bajadas.values.count { it.enCurso }
                 Text(if (bajando > 0) "Buscar · ⬇ $bajando" else "Buscar")
             })
+            Tab(selected = seccion == 2, onClick = { seccion = 2 }, text = {
+                Text(if (podcasts.nuevos > 0) "Podcasts · ${podcasts.nuevos}" else "Podcasts")
+            })
         }
         Box(Modifier.weight(1f)) {
             val actual = abierta
@@ -175,6 +188,10 @@ private fun Principal(app: DjLibraryApp, mando: Mando) {
                 seccion == 1 -> {
                     BackHandler { seccion = 0 }
                     PantallaBuscar(app, mando, buscador, scope)
+                }
+                seccion == 2 -> {
+                    BackHandler { if (podcasts.abierto != null) podcasts.abierto = null else seccion = 0 }
+                    PantallaPodcasts(app, mando, podcasts)
                 }
                 actual == null -> ListaPlaylists(app) { abierta = it }
                 else -> {
@@ -189,12 +206,12 @@ private fun Principal(app: DjLibraryApp, mando: Mando) {
 }
 
 @Composable
-private fun Cargando() {
+internal fun Cargando() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 @Composable
-private fun Fallo(texto: String) {
+internal fun Fallo(texto: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(texto, color = Color(0xFFFFB4AE))
     }
@@ -365,12 +382,18 @@ private fun MiniReproductor(mando: Mando, alAbrir: () -> Unit) {
             Text(s.titulo ?: "", color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.artista ?: "", color = Apagado, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        TextButton(onClick = { mando.alternarAleatorio() }) {
-            Text("🔀", fontSize = 18.sp, color = if (s.aleatorio) MaterialTheme.colorScheme.primary else Apagado)
+        if (s.podcast != null) {
+            TextButton(onClick = { mando.saltar(-15_000) }) { Text("−15", fontSize = 16.sp) }
+            TextButton(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 22.sp) }
+            TextButton(onClick = { mando.saltar(30_000) }) { Text("+30", fontSize = 16.sp) }
+        } else {
+            TextButton(onClick = { mando.alternarAleatorio() }) {
+                Text("🔀", fontSize = 18.sp, color = if (s.aleatorio) MaterialTheme.colorScheme.primary else Apagado)
+            }
+            TextButton(onClick = { mando.anterior() }) { Text("⏮", fontSize = 20.sp) }
+            TextButton(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 22.sp) }
+            TextButton(enabled = s.haySiguiente, onClick = { mando.siguiente() }) { Text("⏭", fontSize = 20.sp) }
         }
-        TextButton(onClick = { mando.anterior() }) { Text("⏮", fontSize = 20.sp) }
-        TextButton(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 22.sp) }
-        TextButton(enabled = s.haySiguiente, onClick = { mando.siguiente() }) { Text("⏭", fontSize = 20.sp) }
     }
 }
 
@@ -403,10 +426,13 @@ internal fun MenuCola(mando: Mando, pista: Pista) {
     }
 }
 
-private fun reloj(ms: Long): String {
+internal fun reloj(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
-    return "%d:%02d".format(s / 60, s % 60)
+    // Los podcasts pasan de la hora
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
+
+private val VELOCIDADES = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
 
 /** Lo que suena, a pantalla completa: caratula, barra para avanzar, los
  *  controles y la cola, donde se puede saltar a una cancion o quitarla. */
@@ -465,13 +491,25 @@ private fun PantallaSonando(mando: Mando, alCerrar: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { mando.alternarAleatorio() }) {
-                    Text("🔀", fontSize = 22.sp, color = if (s.aleatorio) MaterialTheme.colorScheme.primary else Apagado)
+                if (s.podcast != null) {
+                    // Un podcast no tiene cola: se salta por segundos y se acelera
+                    TextButton(onClick = {
+                        val i = VELOCIDADES.indexOfFirst { it >= s.velocidad - 0.01f }
+                        mando.ponerVelocidad(VELOCIDADES[(i + 1) % VELOCIDADES.size])
+                    }) { Text("${s.velocidad.toString().removeSuffix(".0")}×", fontSize = 18.sp) }
+                    TextButton(onClick = { mando.saltar(-15_000) }) { Text("−15", fontSize = 22.sp) }
+                    Button(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 28.sp) }
+                    TextButton(onClick = { mando.saltar(30_000) }) { Text("+30", fontSize = 22.sp) }
+                    Spacer(Modifier.width(48.dp))
+                } else {
+                    TextButton(onClick = { mando.alternarAleatorio() }) {
+                        Text("🔀", fontSize = 22.sp, color = if (s.aleatorio) MaterialTheme.colorScheme.primary else Apagado)
+                    }
+                    TextButton(onClick = { mando.anterior() }) { Text("⏮", fontSize = 28.sp) }
+                    Button(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 28.sp) }
+                    TextButton(enabled = s.haySiguiente, onClick = { mando.siguiente() }) { Text("⏭", fontSize = 28.sp) }
+                    Spacer(Modifier.width(48.dp))
                 }
-                TextButton(onClick = { mando.anterior() }) { Text("⏮", fontSize = 28.sp) }
-                Button(onClick = { mando.alternar() }) { Text(if (s.reproduciendo) "⏸" else "▶", fontSize = 28.sp) }
-                TextButton(enabled = s.haySiguiente, onClick = { mando.siguiente() }) { Text("⏭", fontSize = 28.sp) }
-                Spacer(Modifier.width(48.dp))
             }
             HorizontalDivider(color = Color(0xFF262D38))
             Text(
