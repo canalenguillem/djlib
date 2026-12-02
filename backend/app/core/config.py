@@ -65,6 +65,21 @@ class Settings(BaseSettings):
     # Cookies exportadas del navegador, si YouTube empieza a pedir verificacion.
     ytdlp_cookies_file: str | None = None
 
+    # --- Podcasts (canales de YouTube) ---
+    # Vacio: dentro de la carpeta de la musica, que es el volumen que hay
+    podcast_dir: str = ""
+    # Al dar de alta un canal se bajan los mas nuevos
+    podcast_initial_episodes: int = 5
+    # Cuantos mas se listan cada vez que se pide "buscar mas"
+    podcast_more_episodes: int = 20
+    # Cada cuanto se mira si un canal ha publicado algo
+    podcast_check_minutes: int = 30
+    podcast_bitrate: str = "96K"
+    # Una charla de tres horas tarda en bajar y en pasar a mp3
+    podcast_timeout_seconds: int = 3600
+    # Con menos que esto por oir, el episodio se da por escuchado
+    podcast_listened_margin_seconds: int = 60
+
     # --- Deteccion de tempo ---
     bpm_analysis_enabled: bool = True
     # Horquilla en la que vive la musica de baile. Sirve para corregir los
@@ -74,6 +89,10 @@ class Settings(BaseSettings):
     # Con los primeros minutos basta para determinar el tempo.
     bpm_analysis_seconds: int = 120
     bpm_timeout_seconds: int = 120
+
+    @property
+    def podcast_path(self) -> str:
+        return self.podcast_dir or f"{self.music_dir.rstrip('/')}/podcasts"
 
     # --- Copia en mp3 ---
     # Al terminar cada descarga: asi bajarla del servidor no espera a ffmpeg

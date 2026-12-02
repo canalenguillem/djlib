@@ -2,7 +2,7 @@ import type { TokenPair } from '../types/api'
 
 // Por defecto relativa: el dev server (o nginx en produccion) reenvia /api al
 // backend, que no esta publicado en el host.
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
 
 const ACCESS_KEY = 'djlib.access_token'
 const REFRESH_KEY = 'djlib.refresh_token'

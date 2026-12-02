@@ -4,6 +4,7 @@ from app.models.batch import BatchItemStatus, BatchStatus, DownloadBatch, Downlo
 from app.models.crate import Crate, CrateShare, CrateTrack
 from app.models.listen import Listen, ListenSource
 from app.models.player import PlayerState
+from app.models.podcast import PodcastChannel, PodcastEpisode
 from app.models.refresh_token import RefreshToken
 from app.models.search import SearchHistory
 from app.models.spotify import SpotifyAccount, SpotifyApp
@@ -39,4 +40,6 @@ __all__ = [
     "ListenSource",
     "SearchHistory",
     "PlayerState",
+    "PodcastChannel",
+    "PodcastEpisode",
 ]

@@ -65,3 +65,30 @@ def generate_refresh_token() -> tuple[str, str]:
 
 def hash_refresh_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+MEDIA_TOKEN_TYPE = "podcast-audio"
+MEDIA_TOKEN_HOURS = 12
+
+
+def create_media_token(user_id: int, episode_id: int) -> str:
+    """Pase para oir UN episodio desde <audio src>, donde el navegador no puede
+    mandar la cabecera con la sesion. Solo vale para ese fichero y caduca."""
+    payload = {
+        "sub": str(user_id),
+        "ep": episode_id,
+        "type": MEDIA_TOKEN_TYPE,
+        "exp": int(to_epoch(utcnow() + timedelta(hours=MEDIA_TOKEN_HOURS))),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_media_token(token: str, episode_id: int) -> int | None:
+    """El usuario al que se le dio el pase, o None si no vale para ese episodio."""
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+        if payload.get("type") != MEDIA_TOKEN_TYPE or payload.get("ep") != episode_id:
+            return None
+        return int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        return None

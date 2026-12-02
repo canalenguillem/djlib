@@ -55,6 +55,8 @@ export interface Reproductor {
   /** Quita de la cola la del puesto dado (la que suena no). */
   quitar: (puesto: number) => void
   cerrar: () => void
+  /** Vuelve a poner los botones del sistema (bloqueo, teclado) en la musica. */
+  ponerMandos: () => void
   /** Si esta cancion es la que suena ahora mismo. */
   suena: (trackId: number) => boolean
 }
@@ -300,14 +302,18 @@ export function ReproductorProvider({ children }: { children: ReactNode }) {
   const acciones = useRef({ siguiente, anterior })
   acciones.current = { siguiente, anterior }
 
-  useEffect(() => {
+  /** Los botones de la pantalla de bloqueo y del teclado mandan en la musica.
+   *  El reproductor de podcasts los toma mientras suena y los devuelve aqui. */
+  function ponerMandos() {
     if (!('mediaSession' in navigator)) return
     const sesion = navigator.mediaSession
-    const manejadores: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+    const manejadores: Array<[MediaSessionAction, MediaSessionActionHandler | null]> = [
       ['play', () => void audio.current?.play()],
       ['pause', () => audio.current?.pause()],
       ['nexttrack', () => acciones.current.siguiente()],
       ['previoustrack', () => acciones.current.anterior()],
+      ['seekbackward', null],
+      ['seekforward', null],
       [
         'seekto',
         (detalle) => {
@@ -322,15 +328,21 @@ export function ReproductorProvider({ children }: { children: ReactNode }) {
         // Algun navegador no conoce alguna accion
       }
     }
+  }
+
+  useEffect(() => {
+    ponerMandos()
     return () => {
-      for (const [accion] of manejadores) {
+      if (!('mediaSession' in navigator)) return
+      for (const accion of ['play', 'pause', 'nexttrack', 'previoustrack', 'seekto'] as MediaSessionAction[]) {
         try {
-          sesion.setActionHandler(accion, null)
+          navigator.mediaSession.setActionHandler(accion, null)
         } catch {
           // idem
         }
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -446,6 +458,7 @@ export function ReproductorProvider({ children }: { children: ReactNode }) {
     encolar,
     quitar,
     cerrar,
+    ponerMandos,
     suena: (trackId) => sonando && pista?.id === trackId,
   }
 

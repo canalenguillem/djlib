@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import { formatClock } from '../lib/audioEngine'
+import { usePodcast } from '../lib/podcasts'
 import { useReproductor } from '../lib/reproductor'
 import { CloseIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon } from './icons'
 
@@ -11,7 +12,9 @@ export function PlayerBar() {
   const r = useReproductor()
   const { pathname } = useLocation()
   const [verCola, setVerCola] = useState(false)
-  if (!r.pista || pathname.startsWith('/listen')) return null
+  // Con un podcast puesto, abajo va su barra
+  const podcast = usePodcast().episodio
+  if (!r.pista || podcast || pathname.startsWith('/listen')) return null
 
   const quedan = r.puesto !== null ? r.cola.length - r.puesto - 1 : 0
 

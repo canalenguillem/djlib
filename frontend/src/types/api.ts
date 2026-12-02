@@ -12,6 +12,7 @@ export type Menu =
   | 'crates'
   | 'downloads'
   | 'listen'
+  | 'podcasts'
   | 'artists'
   | 'tags'
 
@@ -456,4 +457,39 @@ export interface AiSettings {
 export interface AiTestResult {
   ok: boolean
   message: string
+}
+
+
+export type PodcastStatus = 'none' | 'pending' | 'downloading' | 'ready' | 'error'
+
+export interface PodcastEpisode {
+  id: number
+  channel_id: number
+  channel_title: string
+  video_id: string
+  title: string
+  duration_seconds: number | null
+  thumbnail_url: string | null
+  published_at: string | null
+  status: PodcastStatus
+  error_message: string | null
+  position_seconds: number
+  listened: boolean
+  is_new: boolean
+}
+
+export interface PodcastChannel {
+  id: number
+  title: string
+  url: string
+  avatar_url: string | null
+  auto_download: boolean
+  last_checked_at: string | null
+  episodes_count: number
+  unheard_count: number
+  new_count: number
+}
+
+export interface PodcastChannelDetail extends PodcastChannel {
+  episodes: PodcastEpisode[]
 }

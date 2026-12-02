@@ -165,7 +165,7 @@ def _base_args() -> list[str]:
     return args
 
 
-def _run(args: list[str], parcial: bool = False) -> str:
+def _run(args: list[str], parcial: bool = False, timeout: int | None = None) -> str:
     """Lanza yt-dlp y devuelve lo que escribe. Con `parcial`, si algo ha
     salido (una playlist con alguna cancion que falla) se da por bueno."""
     try:
@@ -173,7 +173,7 @@ def _run(args: list[str], parcial: bool = False) -> str:
             args,
             capture_output=True,
             text=True,
-            timeout=settings.download_timeout_seconds,
+            timeout=timeout or settings.download_timeout_seconds,
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
@@ -484,3 +484,124 @@ def download(query: str, destination_dir: Path, video_id: str) -> Path:
     if result is None:
         raise DownloadError("La descarga termino pero no se encontro el fichero de audio.")
     return result
+
+
+# --- Podcasts: canales de YouTube -------------------------------------------
+
+
+@dataclass(frozen=True)
+class ChannelVideo:
+    video_id: str
+    title: str
+    duration_seconds: int | None
+    url: str
+    thumbnail_url: str | None
+    # Aproximada ("hace 3 dias") en el listado; la exacta llega al descargar
+    published_at: int | None
+
+
+@dataclass(frozen=True)
+class ChannelListing:
+    channel_id: str
+    title: str
+    url: str
+    avatar_url: str | None
+    videos: list[ChannelVideo]
+
+
+_CANAL = re.compile(
+    r"^(?:https?://)?(?:www\.|m\.)?youtube\.com/(@[^/?#\s]+|channel/[A-Za-z0-9_-]+|c/[^/?#\s]+|user/[^/?#\s]+)",
+    re.I,
+)
+
+
+def channel_videos_url(value: str) -> str:
+    """La direccion de la pestaña de videos de un canal, a partir de lo que
+    pegue el usuario: el enlace del canal (con o sin pestaña) o su @nombre."""
+    texto = value.strip()
+    if re.fullmatch(r"@[\w.-]+", texto):
+        return f"https://www.youtube.com/{texto}/videos"
+    encontrado = _CANAL.match(texto)
+    if not encontrado:
+        raise DownloadError(
+            "Pega la direccion de un canal de YouTube, por ejemplo https://www.youtube.com/@nombre"
+        )
+    return f"https://www.youtube.com/{encontrado.group(1)}/videos"
+
+
+def channel_videos(url: str, desde: int = 1, hasta: int = 5) -> ChannelListing:
+    """Los videos de un canal, del mas nuevo al mas viejo, sin descargar nada.
+    `desde` y `hasta` son puestos en esa lista, empezando en 1."""
+    salida = _run(
+        [a for a in _base_args() if a != "--no-playlist"]
+        + [
+            "-J",
+            "--flat-playlist",
+            "--playlist-items",
+            f"{desde}:{hasta}",
+            "--extractor-args",
+            "youtubetab:approximate_date",
+            channel_videos_url(url),
+        ]
+    )
+    canal = json.loads(salida) if salida.strip() else {}
+    canal_id = str(canal.get("channel_id") or canal.get("id") or "")
+    if not canal_id:
+        raise DownloadError("No se ha encontrado ese canal.")
+    videos = []
+    for data in canal.get("entries") or []:
+        if not data or not data.get("id"):
+            continue
+        duracion = data.get("duration")
+        momento = data.get("timestamp")
+        videos.append(
+            ChannelVideo(
+                video_id=str(data["id"]),
+                title=(data.get("title") or "").strip() or "Sin titulo",
+                duration_seconds=int(duracion) if duracion else None,
+                url=_video_url(data),
+                thumbnail_url=_thumbnail(data),
+                published_at=int(momento) if momento else None,
+            )
+        )
+    return ChannelListing(
+        channel_id=canal_id,
+        title=(canal.get("channel") or canal.get("uploader") or "").strip() or "Canal",
+        url=canal.get("uploader_url") or canal.get("channel_url") or channel_videos_url(url)[: -len("/videos")],
+        avatar_url=_avatar(canal.get("thumbnails") or []),
+        videos=videos,
+    )
+
+
+def download_podcast(video_id: str, destination_dir: Path) -> tuple[Path, int | None]:
+    """Baja solo el audio de un video y lo deja en mp3: <video_id>.mp3. Devuelve
+    tambien cuando se publico (epoch), que aqui si es exacto.
+
+    A diferencia de la musica, aqui si se recodifica: es voz, a 96 kbps no se
+    nota, ocupa la mitad y el mp3 a tasa fija deja saltar por el fichero al
+    segundo exacto, que es lo que hace falta para seguir donde se dejo.
+    """
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    salida = _run(
+        _base_args()
+        + [
+            "--format",
+            "bestaudio/best",
+            "--extract-audio",
+            "--audio-format",
+            "mp3",
+            "--audio-quality",
+            settings.podcast_bitrate,
+            "--print",
+            "after_move:%(timestamp)s",
+            "--output",
+            str(destination_dir / f"{video_id}.%(ext)s"),
+            f"https://www.youtube.com/watch?v={video_id}",
+        ],
+        timeout=settings.podcast_timeout_seconds,
+    )
+    fichero = destination_dir / f"{video_id}.mp3"
+    if not fichero.exists():
+        raise DownloadError("La descarga termino pero no se encontro el mp3.")
+    publicado = next((int(l) for l in salida.split() if l.isdigit()), None)
+    return fichero, publicado

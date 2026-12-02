@@ -7,8 +7,10 @@ import { useAuth } from '../auth/useAuth'
 import { MENUS, puedeVer } from '../lib/menus'
 import type { MenuDef } from '../lib/menus'
 import { useDownloadsCount } from '../lib/useDownloadsCount'
+import { PodcastProvider, useNovedadesPodcasts } from '../lib/podcasts'
 import { ReproductorProvider } from '../lib/reproductor'
 import { PlayerBar } from './PlayerBar'
+import { PodcastBar } from './PodcastBar'
 
 interface LayoutContext {
   /** Las fuentes que puede usar, para el submenu. */
@@ -32,6 +34,8 @@ export function Layout() {
   const [cargado, setCargado] = useState(false)
   // Canciones que faltan en las descargas del servidor, siempre a la vista
   const descargando = useDownloadsCount()
+  // Episodios que han salido y aun no se han visto
+  const novedades = useNovedadesPodcasts(puedeVer(user, 'podcasts'))
 
   // El enlace solo aparece si el servidor tiene clave de reconocimiento.
   useEffect(() => {
@@ -70,7 +74,18 @@ export function Layout() {
         </div>
         <nav className="topbar__nav">
           {visibles.map((m) => {
-            if (!m.fuente) return <NavLink key={m.key} to={m.to}>{m.label}</NavLink>
+            if (!m.fuente) {
+              return (
+                <NavLink key={m.key} to={m.to}>
+                  {m.label}
+                  {m.key === 'podcasts' && novedades > 0 && (
+                    <span className="nav__count" aria-label={`${novedades} episodios nuevos`}>
+                      {novedades}
+                    </span>
+                  )}
+                </NavLink>
+              )
+            }
             // Las fuentes van todas en una entrada, donde estaba la primera
             if (m !== fuentes[0]) return null
             return (
@@ -104,10 +119,13 @@ export function Layout() {
       {/* El reproductor vive aqui y no en cada pagina: asi la musica sigue al
           cambiar de pestaña */}
       <ReproductorProvider>
+        <PodcastProvider>
         <main className={ancha ? 'content content--wide' : 'content'}>
           <Outlet context={{ fuentes, cargado, descargando } satisfies LayoutContext} />
         </main>
-        <PlayerBar />
+          <PlayerBar />
+          <PodcastBar />
+        </PodcastProvider>
       </ReproductorProvider>
     </div>
   )

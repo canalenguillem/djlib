@@ -22,6 +22,7 @@ export const MENUS: MenuDef[] = [
   { key: 'crates', to: '/playlists', label: 'Playlists' },
   { key: 'downloads', to: '/downloads', label: 'Descargas' },
   { key: 'listen', to: '/listen', label: 'Escuchar' },
+  { key: 'podcasts', to: '/podcasts', label: 'Podcasts' },
   { key: 'artists', to: '/artists', label: 'Artistas' },
   { key: 'tags', to: '/tags', label: 'Etiquetas' },
 ]

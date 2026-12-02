@@ -22,6 +22,8 @@ import { ListenPage } from './pages/Listen'
 import { MixerPage } from './pages/Mixer'
 import { SpotifyPage } from './pages/Spotify'
 import { LoginPage } from './pages/Login'
+import { PodcastChannelPage } from './pages/PodcastChannel'
+import { PodcastsPage } from './pages/Podcasts'
 import { NotFoundPage } from './pages/NotFound'
 import { RecognizePage } from './pages/Recognize'
 import { TagsPage } from './pages/Tags'
@@ -94,6 +96,13 @@ export const router = createBrowserRouter([
             ],
           },
           { element: <RequireMenu menu="listen" />, children: [{ path: '/listen', element: <ListenPage /> }] },
+          {
+            element: <RequireMenu menu="podcasts" />,
+            children: [
+              { path: '/podcasts', element: <PodcastsPage /> },
+              { path: '/podcasts/:channelId', element: <PodcastChannelPage /> },
+            ],
+          },
           { element: <RequireMenu menu="downloads" />, children: [{ path: '/downloads', element: <DownloadsPage /> }] },
           { element: <RequireMenu menu="tags" />, children: [{ path: '/tags', element: <TagsPage /> }] },
           { path: '/account', element: <AccountPage /> },

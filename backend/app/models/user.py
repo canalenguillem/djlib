@@ -28,6 +28,7 @@ class Menu(str, enum.Enum):
     crates = "crates"
     downloads = "downloads"
     listen = "listen"
+    podcasts = "podcasts"
     artists = "artists"
     tags = "tags"
 

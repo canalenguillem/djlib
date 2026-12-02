@@ -14,6 +14,7 @@ from app.api.routers import (
     charts,
     crates,
     listens,
+    podcasts,
     recognition,
     spotify,
     tags,
@@ -35,19 +36,22 @@ async def lifespan(_: FastAPI):
     # huerfanas. Al arrancar se marcan como error para que se vean y se puedan
     # reintentar. Las de las tandas, en cambio, se retoman solas.
     from app.db.session import SessionLocal
-    from app.services import batch_service, track_service
+    from app.services import batch_service, podcast_service, track_service
 
     with SessionLocal() as db:
         recovered = track_service.recover_interrupted(db)
         retomadas = batch_service.recover(db)
+        podcast_service.recover(db)
     if recovered:
         logger.warning("%s descargas interrumpidas marcadas como error", recovered)
     if retomadas:
         logger.warning("%s canciones de tandas devueltas a la cola", retomadas)
 
     batch_service.start_workers(SessionLocal, settings.batch_workers)
+    podcast_service.start_worker(SessionLocal)
     yield
     batch_service.stop_workers()
+    podcast_service.stop_worker()
 
 
 app = FastAPI(
@@ -84,6 +88,8 @@ app.include_router(beatport.router)
 app.include_router(charts.router)
 app.include_router(ai.router)
 app.include_router(player.router)
+app.include_router(podcasts.router)
+app.include_router(podcasts.audio_router)
 
 
 @app.get("/health", tags=["health"])
