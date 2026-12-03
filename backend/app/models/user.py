@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Enum, String
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Enum, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.time import utcnow
@@ -54,6 +54,11 @@ class User(Base):
     menus: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     # Proveedor de IA elegido ("openai", "anthropic", "grok"), con su clave en ai_keys
     ai_provider: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # La cuenta de Telegram que entra como este usuario desde la Mini App
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, nullable=True)
+    # Codigo de un solo uso para vincularla (solo el hash) y hasta cuando vale
+    telegram_link_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    telegram_link_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Cualquier access token emitido antes de esta fecha deja de valer.
     password_changed_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=utcnow
@@ -75,6 +80,10 @@ class User(Base):
     def can_use(self, menu: "Menu") -> bool:
         # El admin lo ve todo: si no, podria quitarse a si mismo el acceso
         return self.is_admin or self.menus is None or menu.value in self.menus
+
+    @property
+    def telegram_linked(self) -> bool:
+        return self.telegram_id is not None
 
     @property
     def visible_menus(self) -> list["Menu"]:

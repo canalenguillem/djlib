@@ -693,6 +693,31 @@ docker/     scripts de inicializacion de MariaDB
 - `CORS_ORIGINS` solo hace falta si algun dia sirves la API en un dominio
   distinto al del frontend.
 
+## Mini App de Telegram
+
+La web se puede abrir dentro de Telegram, en el chat de un bot, sin escribir la
+contrasena: Telegram le pasa a la pagina quien la abre, firmado con el token
+del bot, y el servidor comprueba esa firma (`POST /auth/telegram`).
+
+Para activarla:
+
+1. En Telegram, con @BotFather: `/newbot`. El token y el nombre del bot van en
+   `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`).
+2. Tambien en @BotFather: `/mybots` > el bot > Bot Settings > Configure Mini
+   App > Enable Mini App, con la direccion `https://djlib.enguillem.es/tg`.
+3. Desplegar y ejecutar una vez
+   `docker compose -f docker-compose.prod.yml exec backend python -m app.cli.telegram_setup`,
+   que comprueba el token y pone en el chat el boton que abre la app.
+
+Igual que con Google, Telegram no da de alta a nadie: cada usuario vincula su
+Telegram desde **Mi cuenta**, con un enlace `t.me/<bot>?startapp=<codigo>` que
+vale una sola vez y caduca a los diez minutos. Un Telegram abre una sola cuenta.
+Los datos firmados caducan a las 24 horas, y los intentos fallidos cuentan para
+el mismo limite que el login.
+
+Solo `/tg` se deja embeber en un iframe, y solo desde `web.telegram.org`
+(Telegram Web); el resto de la web sigue con `X-Frame-Options: SAMEORIGIN`.
+
 ## App para Android y Android Auto
 
 En `android/` hay una app nativa (Kotlin, Jetpack Compose y Media3) para

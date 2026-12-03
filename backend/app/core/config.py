@@ -140,6 +140,19 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_timeout_seconds: int = 10
 
+    # --- Mini App de Telegram ---
+    # El token que da BotFather. Vacio desactiva entrar desde Telegram.
+    telegram_bot_token: str = ""
+    # El nombre del bot, sin la arroba: con el se montan los enlaces t.me
+    telegram_bot_username: str = ""
+    # La direccion publica que abre Telegram (la ruta /tg de la web)
+    telegram_webapp_url: str = ""
+    # Telegram firma los datos al abrir la app; pasado esto hay que reabrirla
+    telegram_auth_max_age_seconds: int = 86400
+    # Lo que dura el enlace para vincular una cuenta
+    telegram_link_minutes: int = 10
+    telegram_timeout_seconds: int = 15
+
     # --- Spotify ---
     spotify_client_id: str = ""
     spotify_client_secret: str = ""

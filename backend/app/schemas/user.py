@@ -15,6 +15,8 @@ class UserOut(BaseModel):
     is_active: bool
     # Los menus que puede ver, ya resueltos: el admin y "todos" salen completos
     menus: list[Menu] = Field(validation_alias="visible_menus")
+    # Si tiene un Telegram vinculado para entrar desde la Mini App
+    telegram_linked: bool = False
     last_login_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

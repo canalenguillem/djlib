@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 
 import * as authApi from '../api/auth'
 import { AiKeysPanel } from '../components/AiKeysPanel'
+import { TelegramPanel } from '../components/TelegramPanel'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth/useAuth'
 
@@ -103,6 +104,8 @@ export function AccountPage() {
           <Link to="/android">mira cómo instalarla</Link>.
         </p>
       </section>
+
+      <TelegramPanel />
 
       <section className="card">
         <h2>Email</h2>

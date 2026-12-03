@@ -17,7 +17,31 @@ export function loginWithGoogle(credential: string): Promise<TokenPair> {
   })
 }
 
-export function getAuthConfig(): Promise<{ google_client_id: string | null }> {
+/** Entra quien abre la Mini App: `initData` es lo que firma Telegram. */
+export function loginWithTelegram(initData: string): Promise<TokenPair> {
+  return apiFetch<TokenPair>('/auth/telegram', {
+    method: 'POST',
+    body: { init_data: initData },
+    auth: false,
+  })
+}
+
+/** Enlace de un solo uso que vincula el Telegram de quien lo abra. */
+export function telegramLink(): Promise<{ url: string; expires_in: number }> {
+  return apiFetch('/auth/me/telegram', { method: 'POST' })
+}
+
+export function telegramUnlink(): Promise<User> {
+  return apiFetch<User>('/auth/me/telegram', { method: 'DELETE' })
+}
+
+export interface AuthConfig {
+  google_client_id: string | null
+  /** Nombre del bot; null si entrar desde Telegram no esta configurado */
+  telegram_bot: string | null
+}
+
+export function getAuthConfig(): Promise<AuthConfig> {
   return apiFetch('/auth/config', { auth: false })
 }
 

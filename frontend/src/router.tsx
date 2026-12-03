@@ -27,6 +27,7 @@ import { PodcastsPage } from './pages/Podcasts'
 import { NotFoundPage } from './pages/NotFound'
 import { RecognizePage } from './pages/Recognize'
 import { TagsPage } from './pages/Tags'
+import { TelegramPage } from './pages/Telegram'
 import { UsersPage } from './pages/Users'
 import { SoundcloudPage } from './pages/Soundcloud'
 import { YoutubePage } from './pages/Youtube'
@@ -52,6 +53,8 @@ function CrateViejo() {
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  // La puerta de la Mini App de Telegram: entra sola y pasa a la app
+  { path: '/tg', element: <TelegramPage /> },
   {
     element: <ProtectedRoute />,
     children: [

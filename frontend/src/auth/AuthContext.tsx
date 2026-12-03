@@ -11,6 +11,7 @@ export interface AuthContextValue {
   sessionMessage: string | null
   signIn: (username: string, password: string) => Promise<void>
   signInWithGoogle: (credential: string) => Promise<void>
+  signInWithTelegram: (initData: string) => Promise<void>
   signOut: () => Promise<void>
   applyTokens: (tokens: TokenPair) => void
   setUser: (user: User) => void
@@ -77,6 +78,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [startSession],
   )
 
+  const signInWithTelegram = useCallback(
+    async (initData: string) => startSession(await authApi.loginWithTelegram(initData)),
+    [startSession],
+  )
+
   const signOut = useCallback(async () => {
     await authApi.logout()
     setUser(null)
@@ -94,12 +100,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionMessage,
       signIn,
       signInWithGoogle,
+      signInWithTelegram,
       signOut,
       applyTokens,
       setUser,
       clearSessionMessage: () => setSessionMessage(null),
     }),
-    [user, loading, sessionMessage, signIn, signInWithGoogle, signOut, applyTokens],
+    [user, loading, sessionMessage, signIn, signInWithGoogle, signInWithTelegram, signOut, applyTokens],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

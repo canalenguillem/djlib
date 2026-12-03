@@ -11,10 +11,12 @@ from app.schemas.auth import (
     GoogleLoginRequest,
     LoginRequest,
     RefreshRequest,
+    TelegramLink,
+    TelegramLoginRequest,
     TokenPair,
 )
 from app.schemas.user import EmailUpdate, PasswordChange, UserOut
-from app.services import google_auth, user_service
+from app.services import google_auth, telegram_auth, user_service
 from app.services.user_service import PasswordPolicyError
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -46,7 +48,10 @@ def _check_rate_limit(ip: str) -> None:
 @router.get("/config", response_model=AuthConfig)
 def auth_config() -> AuthConfig:
     # El ID de cliente es publico: va en la pagina de login de todas formas
-    return AuthConfig(google_client_id=settings.google_client_id or None)
+    return AuthConfig(
+        google_client_id=settings.google_client_id or None,
+        telegram_bot=settings.telegram_bot_username if telegram_auth.configurado() else None,
+    )
 
 
 @router.post("/login", response_model=TokenPair)
@@ -92,6 +97,75 @@ def login_google(payload: GoogleLoginRequest, request: Request, db: DbSession) -
     tokens = _issue_pair(db, user)
     db.commit()
     return tokens
+
+
+@router.post("/telegram", response_model=TokenPair)
+def login_telegram(payload: TelegramLoginRequest, request: Request, db: DbSession) -> TokenPair:
+    """Entra quien abre la Mini App. Si llega por el enlace de vincular, antes
+    se le asocia la cuenta que lo pidio."""
+    ip = client_ip(request)
+    _check_rate_limit(ip)
+    try:
+        datos = telegram_auth.verify_init_data(payload.init_data)
+    except telegram_auth.TelegramAuthError as exc:
+        login_rate_limiter.register_failure(ip)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    vinculado = None
+    if datos.start_param:
+        vinculado = telegram_auth.redeem_link_code(db, datos.start_param, datos.telegram_id)
+        # Tambien si no valia: un codigo caducado se borra al intentarlo
+        db.commit()
+    user = vinculado or telegram_auth.get_by_telegram_id(db, datos.telegram_id)
+    if user is None:
+        if datos.start_param:
+            # Probar codigos al azar cuenta como intento fallido
+            login_rate_limiter.register_failure(ip)
+            detalle = (
+                "El enlace para vincular ha caducado o ya se uso. "
+                "Pide otro en la web, en Mi cuenta."
+            )
+        else:
+            detalle = (
+                "Este Telegram no esta vinculado a ninguna cuenta. "
+                "Entra en la web, ve a Mi cuenta y pulsa Vincular con Telegram."
+            )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detalle)
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tu cuenta esta pendiente de aprobacion. Pide al administrador que te de acceso.",
+        )
+
+    login_rate_limiter.reset(ip)
+    user.last_login_at = utcnow()
+    tokens = _issue_pair(db, user)
+    db.commit()
+    return tokens
+
+
+@router.post("/me/telegram", response_model=TelegramLink)
+def telegram_link(current_user: CurrentUser, db: DbSession) -> TelegramLink:
+    """Enlace de un solo uso: quien lo abra en Telegram queda vinculado a esta cuenta."""
+    if not telegram_auth.configurado():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Entrar con Telegram no esta configurado.",
+        )
+    codigo = telegram_auth.issue_link_code(current_user)
+    db.commit()
+    return TelegramLink(
+        url=telegram_auth.link_url(codigo),
+        expires_in=settings.telegram_link_minutes * 60,
+    )
+
+
+@router.delete("/me/telegram", response_model=UserOut)
+def telegram_unlink(current_user: CurrentUser, db: DbSession) -> UserOut:
+    telegram_auth.unlink(current_user)
+    db.commit()
+    db.refresh(current_user)
+    return UserOut.model_validate(current_user)
 
 
 @router.post("/refresh", response_model=TokenPair)

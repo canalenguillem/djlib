@@ -12,8 +12,21 @@ class GoogleLoginRequest(BaseModel):
     credential: str = Field(min_length=1, max_length=4096)
 
 
+class TelegramLoginRequest(BaseModel):
+    # El initData que Telegram pasa a la Mini App, tal cual
+    init_data: str = Field(min_length=1, max_length=8192)
+
+
+class TelegramLink(BaseModel):
+    # Enlace t.me que abre la Mini App y vincula la cuenta
+    url: str
+    expires_in: int
+
+
 class AuthConfig(BaseModel):
     google_client_id: str | None
+    # Nombre del bot; None si entrar desde Telegram no esta configurado
+    telegram_bot: str | None = None
 
 
 class RefreshRequest(BaseModel):

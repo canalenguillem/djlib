@@ -23,6 +23,8 @@ export interface User {
   role: UserRole
   is_active: boolean
   menus: Menu[]
+  /** Si tiene un Telegram vinculado para entrar desde la Mini App */
+  telegram_linked: boolean
   last_login_at: string | null
   created_at: string
   updated_at: string

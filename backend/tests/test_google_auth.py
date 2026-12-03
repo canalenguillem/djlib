@@ -44,9 +44,9 @@ def entrar(client: TestClient, credential: str):
 
 
 def test_config_da_el_id_de_cliente(client: TestClient, monkeypatch) -> None:
-    assert client.get("/auth/config").json() == {"google_client_id": CLIENT_ID}
+    assert client.get("/auth/config").json()["google_client_id"] == CLIENT_ID
     monkeypatch.setattr(settings, "google_client_id", "")
-    assert client.get("/auth/config").json() == {"google_client_id": None}
+    assert client.get("/auth/config").json()["google_client_id"] is None
 
 
 def test_entra_el_usuario_con_ese_correo(client: TestClient, admin_user) -> None:
