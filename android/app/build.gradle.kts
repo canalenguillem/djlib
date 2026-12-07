@@ -22,8 +22,8 @@ android {
         applicationId = "es.enguillem.djlibrary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.10.1"
+        versionCode = 17
+        versionName = "0.10.2"
         // La misma API que usa la web
         buildConfigField("String", "API_BASE", "\"https://djlib.enguillem.es/api\"")
     }

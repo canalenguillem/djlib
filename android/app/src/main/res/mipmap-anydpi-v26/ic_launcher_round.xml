@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- El mismo icono que la web (favicon.svg): aro morado con el punto en medio.
+<!-- El mismo icono que la web (favicon.svg): barras de sonido moradas. Los
+     dibujos los genera android/iconos.sh.
      La capa de delante va en PNG y no en vector por si era lo que hacia que el lanzador
      de Xiaomi (HyperOS) enseñara el icono generico (sin confirmar) -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
