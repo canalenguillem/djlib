@@ -4,10 +4,18 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
 from app.core.rate_limit import client_ip, login_rate_limiter
-from app.core.security import create_access_token, verify_password
+from app.core.security import (
+    create_access_token,
+    create_app_login_code,
+    redeem_app_login_code,
+    verify_password,
+)
 from app.core.time import utcnow
 from app.schemas.auth import (
+    AppLoginCode,
+    AppLoginRequest,
     AuthConfig,
+    GoogleAppLoginRequest,
     GoogleLoginRequest,
     LoginRequest,
     RefreshRequest,
@@ -71,12 +79,17 @@ def login(payload: LoginRequest, request: Request, db: DbSession) -> TokenPair:
     return tokens
 
 
-@router.post("/google", response_model=TokenPair)
-def login_google(payload: GoogleLoginRequest, request: Request, db: DbSession) -> TokenPair:
+PENDIENTE = (
+    "Tu cuenta esta pendiente de aprobacion. Pide al administrador que te de acceso."
+)
+
+
+def _google_user(credential: str, request: Request, db):
+    """El usuario activo de un ID token de Google, o el error que toque."""
     ip = client_ip(request)
     _check_rate_limit(ip)
     try:
-        email = google_auth.verify_id_token(payload.credential)
+        email = google_auth.verify_id_token(credential)
     except google_auth.GoogleAuthError as exc:
         login_rate_limiter.register_failure(ip)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
@@ -87,12 +100,46 @@ def login_google(payload: GoogleLoginRequest, request: Request, db: DbSession) -
         db.commit()
     if not user.is_active:
         # Lo mismo para pendientes que para desactivados: no se dice cual es
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tu cuenta esta pendiente de aprobacion. Pide al administrador que te de acceso.",
-        )
-
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PENDIENTE)
     login_rate_limiter.reset(ip)
+    return user
+
+
+@router.post("/google", response_model=TokenPair)
+def login_google(payload: GoogleLoginRequest, request: Request, db: DbSession) -> TokenPair:
+    user = _google_user(payload.credential, request, db)
+    user.last_login_at = utcnow()
+    tokens = _issue_pair(db, user)
+    db.commit()
+    return tokens
+
+
+@router.post("/google/app", response_model=AppLoginCode)
+def login_google_app(
+    payload: GoogleAppLoginRequest, request: Request, db: DbSession
+) -> AppLoginCode:
+    """Entrar con Google desde la app movil: la app abre el navegador, aqui se
+    comprueba la cuenta de Google y se devuelve un codigo que el navegador le
+    pasa a la app. La sesion se la da /auth/app, y solo a quien tenga el
+    secreto del reto."""
+    user = _google_user(payload.credential, request, db)
+    return AppLoginCode(code=create_app_login_code(user.id, payload.challenge))
+
+
+@router.post("/app", response_model=TokenPair)
+def login_app(payload: AppLoginRequest, request: Request, db: DbSession) -> TokenPair:
+    ip = client_ip(request)
+    _check_rate_limit(ip)
+    user_id = redeem_app_login_code(payload.code, payload.verifier)
+    user = user_service.get_by_id(db, user_id) if user_id is not None else None
+    if user is None:
+        login_rate_limiter.register_failure(ip)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="El codigo para entrar ha caducado. Vuelve a pulsar Entrar con Google.",
+        )
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PENDIENTE)
     user.last_login_at = utcnow()
     tokens = _issue_pair(db, user)
     db.commit()

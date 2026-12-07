@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import secrets
 import uuid
@@ -88,6 +89,43 @@ def decode_media_token(token: str, episode_id: int) -> int | None:
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
         if payload.get("type") != MEDIA_TOKEN_TYPE or payload.get("ep") != episode_id:
+            return None
+        return int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        return None
+
+
+APP_LOGIN_TOKEN_TYPE = "app-login"
+APP_LOGIN_MINUTES = 3
+
+
+def app_login_challenge(verifier: str) -> str:
+    """El reto que la app manda al navegador: el hash de un secreto que solo
+    ella conoce (como PKCE)."""
+    resumen = hashlib.sha256(verifier.encode("ascii", errors="replace")).digest()
+    return base64.urlsafe_b64encode(resumen).rstrip(b"=").decode("ascii")
+
+
+def create_app_login_code(user_id: int, challenge: str) -> str:
+    """Codigo con el que la app movil termina de entrar despues de identificarse
+    en el navegador. Viaja por un enlace que otra app podria interceptar, asi
+    que solo sirve junto al secreto de la app que lo pidio, y caduca enseguida."""
+    payload = {
+        "sub": str(user_id),
+        "ch": challenge,
+        "type": APP_LOGIN_TOKEN_TYPE,
+        "exp": int(to_epoch(utcnow() + timedelta(minutes=APP_LOGIN_MINUTES))),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def redeem_app_login_code(code: str, verifier: str) -> int | None:
+    """El usuario del codigo, o None si no vale o el secreto no es el suyo."""
+    try:
+        payload = jwt.decode(code, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+        if payload.get("type") != APP_LOGIN_TOKEN_TYPE:
+            return None
+        if not secrets.compare_digest(str(payload["ch"]), app_login_challenge(verifier)):
             return None
         return int(payload["sub"])
     except (jwt.PyJWTError, KeyError, TypeError, ValueError):

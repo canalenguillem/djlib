@@ -1,5 +1,8 @@
 package es.enguillem.djlibrary.ui
 
+import androidx.compose.material3.OutlinedButton
+import android.net.Uri
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -77,6 +80,9 @@ private fun Entrar(app: DjLibraryApp) {
     var error by remember { mutableStateOf<String?>(null) }
     var entrando by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val contexto = LocalContext.current
+    // Lo que haya fallado al volver del navegador con la cuenta de Google
+    val avisoGoogle by app.avisoEntrada.collectAsState()
 
     Column(
         Modifier.fillMaxSize().padding(24.dp),
@@ -102,7 +108,7 @@ private fun Entrar(app: DjLibraryApp) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(),
         )
-        error?.let {
+        (error ?: avisoGoogle)?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = Color(0xFFFFB4AE))
         }
@@ -124,6 +130,20 @@ private fun Entrar(app: DjLibraryApp) {
                 }
             },
         ) { Text(if (entrando) "Entrando..." else "Entrar") }
+        Spacer(Modifier.height(12.dp))
+        // Se elige la cuenta en el navegador, que al terminar vuelve a la app
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                error = null
+                app.avisoEntrada.value = null
+                try {
+                    contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.api.urlEntrarConGoogle())))
+                } catch (e: Exception) {
+                    error = "No hay navegador para entrar con Google."
+                }
+            },
+        ) { Text("Entrar con Google") }
     }
 }
 

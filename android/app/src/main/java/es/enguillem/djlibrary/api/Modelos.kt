@@ -10,6 +10,9 @@ data class LoginIn(val username: String, val password: String)
 data class RefreshIn(@SerialName("refresh_token") val refreshToken: String)
 
 @Serializable
+data class EntradaAppIn(val code: String, val verifier: String)
+
+@Serializable
 data class TokenPair(
     @SerialName("access_token") val accessToken: String,
     @SerialName("refresh_token") val refreshToken: String,

@@ -211,3 +211,72 @@ def test_email_duplicado_da_conflicto(client: TestClient, admin_user, normal_use
         headers=auth_headers(tokens["access_token"]),
     )
     assert response.status_code == 409
+
+
+# --- Entrar con Google desde la app movil ------------------------------------
+
+SECRETO_APP = "s" * 43
+
+
+def _google_de_mentira(monkeypatch, correo: str) -> None:
+    from app.services import google_auth
+
+    monkeypatch.setattr(google_auth, "verify_id_token", lambda credential: correo)
+
+
+def _codigo_app(client: TestClient, secreto: str = SECRETO_APP):
+    from app.core.security import app_login_challenge
+
+    return client.post(
+        "/auth/google/app",
+        json={"credential": "token-de-google", "challenge": app_login_challenge(secreto)},
+    )
+
+
+def test_app_entra_con_google_por_el_navegador(client: TestClient, admin_user, monkeypatch) -> None:
+    _google_de_mentira(monkeypatch, "admin@example.com")
+    codigo = _codigo_app(client)
+    assert codigo.status_code == 200
+
+    entrada = client.post(
+        "/auth/app", json={"code": codigo.json()["code"], "verifier": SECRETO_APP}
+    )
+    assert entrada.status_code == 200
+    cabecera = {"Authorization": f"Bearer {entrada.json()['access_token']}"}
+    assert client.get("/auth/me", headers=cabecera).json()["username"] == "enguillem"
+
+
+def test_el_codigo_de_la_app_no_vale_sin_su_secreto(client: TestClient, admin_user, monkeypatch) -> None:
+    _google_de_mentira(monkeypatch, "admin@example.com")
+    codigo = _codigo_app(client).json()["code"]
+
+    otro = client.post("/auth/app", json={"code": codigo, "verifier": "x" * 43})
+    assert otro.status_code == 401
+    # Tampoco vale como token de sesion
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {codigo}"}).status_code == 401
+
+
+def test_el_codigo_de_la_app_caduca(client: TestClient, admin_user, monkeypatch) -> None:
+    from app.core import security
+
+    _google_de_mentira(monkeypatch, "admin@example.com")
+    monkeypatch.setattr(security, "APP_LOGIN_MINUTES", -1)
+    codigo = _codigo_app(client).json()["code"]
+    assert (
+        client.post("/auth/app", json={"code": codigo, "verifier": SECRETO_APP}).status_code == 401
+    )
+
+
+def test_app_con_google_de_una_cuenta_sin_aprobar(client: TestClient, monkeypatch) -> None:
+    _google_de_mentira(monkeypatch, "nuevo@example.com")
+    assert _codigo_app(client).status_code == 403
+
+
+def test_el_reto_se_calcula_como_en_la_app() -> None:
+    # El ejemplo de la RFC 7636 (PKCE), el mismo que comprueba el test de Android
+    from app.core.security import app_login_challenge
+
+    assert (
+        app_login_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+        == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    )

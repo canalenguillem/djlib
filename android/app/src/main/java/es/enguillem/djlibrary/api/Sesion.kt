@@ -26,6 +26,15 @@ class Sesion(context: Context) {
         _conectada.value = true
     }
 
+    /** El secreto de un "Entrar con Google" a medias: se guarda porque Android
+     *  puede cerrar la app mientras se elige la cuenta en el navegador. Va en
+     *  otro fichero para que cerrar la sesion no lo borre. */
+    private val entrada = context.getSharedPreferences("entrada", Context.MODE_PRIVATE)
+
+    var secretoGoogle: String?
+        get() = entrada.getString(SECRETO, null)
+        set(valor) = entrada.edit().apply { if (valor == null) remove(SECRETO) else putString(SECRETO, valor) }.apply()
+
     fun cerrar() {
         prefs.edit().clear().apply()
         _conectada.value = false
@@ -35,5 +44,6 @@ class Sesion(context: Context) {
         const val ACCESO = "acceso"
         const val REFRESH = "refresh"
         const val USUARIO = "usuario"
+        const val SECRETO = "secreto_google"
     }
 }

@@ -10,7 +10,17 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.concurrent.TimeUnit
+
+private fun aBase64(bytes: ByteArray): String =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+/** El reto que se manda al navegador: el SHA-256 del secreto, en base64 de URL. */
+fun retoDe(secreto: String): String =
+    aBase64(MessageDigest.getInstance("SHA-256").digest(secreto.toByteArray(Charsets.US_ASCII)))
 
 class ApiError(mensaje: String, val codigo: Int = 0) : Exception(mensaje)
 
@@ -94,6 +104,26 @@ class Api(private val sesion: Sesion) {
             if (r.code == 401) throw ApiError("Usuario o contraseña incorrectos.")
             if (!r.isSuccessful) throw ApiError(mensaje(r))
             sesion.guardar(json.decodeFromString(TokenPair.serializer(), r.body!!.string()), usuario)
+        }
+    }
+
+    /** Primer paso de entrar con Google: la direccion que hay que abrir en el
+     *  navegador. Lleva el hash de un secreto recien creado; el secreto se
+     *  queda aqui y hara falta para canjear el codigo que vuelva. */
+    fun urlEntrarConGoogle(): String {
+        val secreto = aBase64(ByteArray(32).also { SecureRandom().nextBytes(it) })
+        sesion.secretoGoogle = secreto
+        return "${base.removeSuffix("/api")}/entrar-app?reto=${retoDe(secreto)}"
+    }
+
+    /** Segundo paso: el navegador ha vuelto a la app con el codigo. */
+    suspend fun entrarConCodigo(codigo: String) = withContext(Dispatchers.IO) {
+        val secreto = sesion.secretoGoogle ?: throw ApiError("Vuelve a pulsar Entrar con Google.")
+        val cuerpo = json.encodeToString(EntradaAppIn.serializer(), EntradaAppIn(codigo, secreto)).toRequestBody(tipoJson)
+        simple.newCall(Request.Builder().url("$base/auth/app").post(cuerpo).build()).execute().use { r ->
+            if (!r.isSuccessful) throw ApiError(mensaje(r), r.code)
+            sesion.secretoGoogle = null
+            sesion.guardar(json.decodeFromString(TokenPair.serializer(), r.body!!.string()))
         }
     }
 

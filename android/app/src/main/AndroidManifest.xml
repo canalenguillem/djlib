@@ -33,6 +33,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- La vuelta de "Entrar con Google": el navegador abre djlibrary://entrar -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="djlibrary" android:host="entrar" />
+            </intent-filter>
         </activity>
 
         <!-- Las caratulas para Android Auto, que no las carga de internet. Solo

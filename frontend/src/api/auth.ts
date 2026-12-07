@@ -17,6 +17,16 @@ export function loginWithGoogle(credential: string): Promise<TokenPair> {
   })
 }
 
+/** Para la app Android: comprueba la cuenta de Google y devuelve el codigo
+ *  con el que la app termina de entrar. */
+export function appCodeWithGoogle(credential: string, challenge: string): Promise<{ code: string }> {
+  return apiFetch('/auth/google/app', {
+    method: 'POST',
+    body: { credential, challenge },
+    auth: false,
+  })
+}
+
 /** Entra quien abre la Mini App: `initData` es lo que firma Telegram. */
 export function loginWithTelegram(initData: string): Promise<TokenPair> {
   return apiFetch<TokenPair>('/auth/telegram', {

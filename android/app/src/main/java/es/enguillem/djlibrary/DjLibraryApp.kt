@@ -12,6 +12,9 @@ class DjLibraryApp : Application() {
     lateinit var api: Api
         private set
 
+    /** Lo que haya que decir en la pantalla de entrar al volver de Google. */
+    val avisoEntrada = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     /** Lo descargado para escuchar sin conexion (se crea al primer uso). */
     val descargas: Descargas by lazy { Descargas(this, api) }
 

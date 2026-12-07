@@ -21,6 +21,7 @@ import { LibraryPage } from './pages/Library'
 import { ListenPage } from './pages/Listen'
 import { MixerPage } from './pages/Mixer'
 import { SpotifyPage } from './pages/Spotify'
+import { EntrarAppPage } from './pages/EntrarApp'
 import { LoginPage } from './pages/Login'
 import { PodcastChannelPage } from './pages/PodcastChannel'
 import { PodcastsPage } from './pages/Podcasts'
@@ -53,6 +54,8 @@ function CrateViejo() {
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  // La puerta de la app Android para entrar con Google
+  { path: '/entrar-app', element: <EntrarAppPage /> },
   // La puerta de la Mini App de Telegram: entra sola y pasa a la app
   { path: '/tg', element: <TelegramPage /> },
   {
