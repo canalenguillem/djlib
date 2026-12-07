@@ -152,6 +152,10 @@ def get_refresh_token(db: Session, raw_token: str) -> RefreshToken | None:
     )
 
 
+def extend_refresh_token(token: RefreshToken) -> None:
+    token.expires_at = utcnow() + timedelta(days=settings.refresh_token_expire_days)
+
+
 def revoke_refresh_token(token: RefreshToken) -> None:
     if token.revoked_at is None:
         token.revoked_at = utcnow()

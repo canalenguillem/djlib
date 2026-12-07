@@ -59,7 +59,8 @@ class Api(private val sesion: Sesion) {
         return try {
             simple.newCall(Request.Builder().url("$base/auth/refresh").post(cuerpo).build()).execute().use { r ->
                 if (!r.isSuccessful) {
-                    if (r.code in 400..499) sesion.cerrar()
+                    // Solo el 401 dice que la sesion ya no vale; otro fallo es pasajero
+                    if (r.code == 401) sesion.cerrar()
                     return null
                 }
                 val par = json.decodeFromString(TokenPair.serializer(), r.body!!.string())
@@ -70,6 +71,16 @@ class Api(private val sesion: Sesion) {
             null
         }
     }
+
+    /** Un 401 que no se ha podido arreglar renovando. La sesion solo se da por
+     *  cerrada si el servidor ha rechazado la renovacion: si no se ha podido
+     *  renovar por la red, se sigue dentro y se reintenta en la siguiente. */
+    private fun sinSesion(): ApiError =
+        if (sesion.conectada.value) {
+            ApiError("No se ha podido renovar la sesión. Comprueba la conexión.", 401)
+        } else {
+            ApiError("La sesión ha caducado. Vuelve a entrar.", 401)
+        }
 
     private fun mensaje(r: Response): String {
         val texto = r.body?.string().orEmpty()
@@ -88,10 +99,7 @@ class Api(private val sesion: Sesion) {
 
     private suspend fun leer(ruta: String): String = withContext(Dispatchers.IO) {
         cliente.newCall(Request.Builder().url("$base$ruta").build()).execute().use { r ->
-            if (r.code == 401) {
-                sesion.cerrar()
-                throw ApiError("La sesión ha caducado. Vuelve a entrar.")
-            }
+            if (r.code == 401) throw sinSesion()
             if (!r.isSuccessful) throw ApiError(mensaje(r), r.code)
             r.body!!.string()
         }
@@ -101,10 +109,7 @@ class Api(private val sesion: Sesion) {
     private suspend fun enviar(ruta: String, cuerpoJson: String, metodo: String = "POST"): String = withContext(Dispatchers.IO) {
         val peticion = Request.Builder().url("$base$ruta").method(metodo, cuerpoJson.toRequestBody(tipoJson)).build()
         cliente.newCall(peticion).execute().use { r ->
-            if (r.code == 401) {
-                sesion.cerrar()
-                throw ApiError("La sesión ha caducado. Vuelve a entrar.")
-            }
+            if (r.code == 401) throw sinSesion()
             if (!r.isSuccessful) throw ApiError(mensaje(r), r.code)
             r.body?.string().orEmpty()
         }

@@ -83,28 +83,36 @@ def test_me_devuelve_el_usuario_autenticado(client: TestClient, admin_user) -> N
     assert "password_hash" not in body
 
 
-def test_refresh_rota_el_token_y_el_antiguo_deja_de_valer(
-    client: TestClient, admin_user
-) -> None:
+def test_refresh_mantiene_el_token_y_se_puede_repetir(client: TestClient, admin_user) -> None:
     tokens = login(client, "enguillem", ADMIN_PASSWORD)
 
-    renovado = client.post(
-        "/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
-    )
-    assert renovado.status_code == 200
-    nuevos = renovado.json()
-    assert nuevos["refresh_token"] != tokens["refresh_token"]
+    # Aunque la respuesta de una renovacion se pierda, el mismo token sigue valiendo
+    for _ in range(3):
+        renovado = client.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+        assert renovado.status_code == 200
+        nuevos = renovado.json()
+        assert nuevos["refresh_token"] == tokens["refresh_token"]
+        cabecera = {"Authorization": f"Bearer {nuevos['access_token']}"}
+        assert client.get("/auth/me", headers=cabecera).status_code == 200
 
-    reutilizado = client.post(
-        "/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
-    )
-    assert reutilizado.status_code == 401
 
-    # La reutilizacion revoca todas las sesiones, incluida la recien creada.
+def test_refresh_alarga_el_plazo_de_la_sesion(client: TestClient, admin_user, db) -> None:
+    from datetime import timedelta
+
+    from app.core.time import utcnow
+    from app.models.refresh_token import RefreshToken
+
+    tokens = login(client, "enguillem", ADMIN_PASSWORD)
+    guardado = db.query(RefreshToken).one()
+    guardado.expires_at = utcnow() + timedelta(hours=1)
+    db.commit()
+
     assert (
-        client.post("/auth/refresh", json={"refresh_token": nuevos["refresh_token"]}).status_code
-        == 401
+        client.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code
+        == 200
     )
+    db.refresh(guardado)
+    assert guardado.expires_at > utcnow() + timedelta(days=365)
 
 
 def test_logout_revoca_el_refresh_token(client: TestClient, admin_user) -> None:

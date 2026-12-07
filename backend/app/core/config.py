@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
-    refresh_token_expire_days: int = 14
+    refresh_token_expire_days: int = 3650  # en la practica, no caduca
 
     # --- App ---
     cors_origins: str = ""

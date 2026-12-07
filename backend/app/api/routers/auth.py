@@ -177,10 +177,6 @@ def refresh(payload: RefreshRequest, db: DbSession) -> TokenPair:
         )
 
     if not token.is_usable():
-        # Reutilizar un token ya rotado o revocado huele a robo de credenciales:
-        # cerramos todas las sesiones del usuario por precaucion.
-        user_service.revoke_all_refresh_tokens(db, token.user)
-        db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Sesion expirada. Vuelve a iniciar sesion.",
@@ -194,10 +190,18 @@ def refresh(payload: RefreshRequest, db: DbSession) -> TokenPair:
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario desactivado."
         )
 
-    user_service.revoke_refresh_token(token)
-    tokens = _issue_pair(db, user)
+    # La sesion no caduca mientras se use: el mismo token sigue valiendo y cada
+    # renovacion le alarga el plazo. Antes se cambiaba por otro en cada
+    # renovacion, y si la respuesta se perdia por el camino (movil sin
+    # cobertura, dos pestañas a la vez) el cliente se quedaba con uno gastado
+    # y habia que volver a entrar. Se cierra al salir, al cambiar la contraseña
+    # o al desactivar el usuario.
+    user_service.extend_refresh_token(token)
+    access_token, expires_in = create_access_token(user.id, user.role.value)
     db.commit()
-    return tokens
+    return TokenPair(
+        access_token=access_token, refresh_token=payload.refresh_token, expires_in=expires_in
+    )
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
